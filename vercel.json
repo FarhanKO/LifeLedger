@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/recurring", "schedule": "10 18 * * *" },
+    { "path": "/api/cron/resilience", "schedule": "30 18 1 * *" },
+    { "path": "/api/cron/risk-scan", "schedule": "0 1 * * *" },
+    { "path": "/api/cron/digest", "schedule": "0 3 * * 5" },
+    { "path": "/api/cron/news", "schedule": "0 23 * * *" },
+    { "path": "/api/cron/ml-train", "schedule": "0 20 * * 6" }
+  ]
+}

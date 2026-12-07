@@ -1,0 +1,175 @@
+// Member 3 · Taufiqur — Tax Rebate & Investment Planner + Grow Your Money + Where to Invest.
+// The tax year's slabs, thresholds and rebate rules come from the database (admin-maintained), never from code.
+import { PageHeader } from "@/components/shell/PageHeader";
+import { TopBar } from "@/components/shell/TopBar";
+import { DeleteInvestment, GrowCalculator, InvestmentButton, ProfileButton, RiskQuizButton } from "@/components/tax/TaxActions";
+import { Icon } from "@/components/ui/Icon";
+import { initials } from "@/components/ui/initials";
+import { Button, Card, Chip, Empty, Notice, Progress, cx } from "@/components/ui/primitives";
+import { pageUser } from "@/server/engine/policy/auth";
+import * as goals from "@/server/modules/goals/service";
+import * as tax from "@/server/modules/tax/service";
+import * as tracker from "@/server/modules/tracker/service";
+
+const RISK_TONE: Record<string, "green" | "amber" | "red"> = { LOW: "green", MEDIUM: "amber", HIGH: "red" };
+
+export default async function TaxPage() {
+  const user = await pageUser();
+  const p = await tax.planner(user.id).catch(() => null);
+  const header = (actions?: React.ReactNode) => (
+    <>
+      <TopBar search="Search tax, investments…" initials={initials(user.name)} />
+      <PageHeader title="Tax & investments" subtitle="Your rebate, how to grow your savings and where to invest" actions={actions} />
+    </>
+  );
+  if (!p) {
+    return (
+      <>
+        {header()}
+        <Card className="mt-6"><Empty icon="calculator" text="This year's tax rules aren't set up yet. An admin adds them under Reference data." /></Card>
+      </>
+    );
+  }
+  const [growData, where, goalOptions, wallets] = await Promise.all([tax.grow(user.id), tax.whereToInvest(), goals.options(user.id), tracker.listWallets(user.id)]);
+  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+
+  return (
+    <>
+      {header(
+        <>
+          <Button icon="printer" href="/tax/report">Print summary</Button>
+          <ProfileButton p={p} />
+          <InvestmentButton p={p} goals={goalOptions} wallets={walletOptions} />
+        </>,
+      )}
+      {p.estimated && <Notice tone="blue" className="mt-4">Income is projected from your Transactions for FY {p.fiscalYear}. Open “My income details” to make it exact.</Notice>}
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+        <Card hero className="!p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="caption !text-secondary">Estimated tax payable · FY {p.fiscalYear}</p>
+            <Chip tone="ink">{p.profile.categoryLabel}</Chip>
+          </div>
+          <p className="num mt-2 text-[40px] font-bold leading-none">{p.payableText}</p>
+          <p className="mt-2 text-sm text-nav">Tax {p.grossText} − rebate {p.rebateText} (minimum tax {p.minimumText})</p>
+          <div className="mt-6 flex justify-between text-[15px] font-semibold"><span>Rebate earned {p.rebateText}</span><span>of {p.bestRebateText} possible</span></div>
+          <Progress value={p.rebatePercent} className="mt-2 h-3" barClass="bg-green" />
+          <p className="mt-3 text-xs text-nav">{p.rule} Eligible invested so far: {p.investedText}; the full rebate needs {p.investForBestText}.</p>
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Deadline</h2>
+            <Chip tone={p.deadline.daysLeft < 60 ? "red" : "amber"} dot>{p.deadline.daysLeft} days left</Chip>
+          </div>
+          <p className="mt-2 text-sm text-secondary">{p.deadline.label}</p>
+          <p className="mt-3 text-sm leading-6">{p.deadline.text}</p>
+          {p.whatToInvest.plan.length > 0 && (
+            <>
+              <p className="caption mt-4">Suggested for a {p.whatToInvest.profile.toLowerCase()} profile</p>
+              <ul className="mt-2 space-y-2">
+                {p.whatToInvest.plan.map((w) => (
+                  <li key={w.key} className="flex items-center justify-between gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
+                    <span>{w.name}</span>
+                    <span className="flex items-center gap-2"><b className="num">{w.amountText}</b><InvestmentButton p={p} goals={goalOptions} wallets={walletOptions} preset={{ optionKey: w.key, amount: w.amount }} /></span>
+                  </li>
+                ))}
+              </ul>
+              {p.whatToInvest.uncoveredText && <p className="mt-2 text-xs text-amber">{p.whatToInvest.uncoveredText} has no room left in the eligible options this year.</p>}
+            </>
+          )}
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <h2 className="text-lg font-semibold">How your tax is worked out</h2>
+          <div className="mt-3 space-y-1.5 text-[13px]">
+            <Line label="Salary + festival bonus" value={p.income.salaryText} />
+            <Line label="Salary exemption (⅓ of salary, capped)" value={`− ${p.income.exemptionText}`} />
+            <Line label="Freelance / business income" value={p.income.businessText} />
+            {p.income.hasOther && <Line label="Other income" value={p.income.otherText} />}
+            <Line label="Taxable income" value={p.income.taxableText} bold />
+            <Line label={`Tax-free for a ${p.profile.categoryLabel.toLowerCase()}`} value={p.income.taxFreeText} />
+          </div>
+          <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[300px] text-left text-[13px]">
+            <thead className="text-xs text-secondary"><tr><th className="py-1.5">Slab</th><th className="py-1.5 text-right">Amount</th><th className="py-1.5 text-right">Rate</th><th className="py-1.5 text-right">Tax</th></tr></thead>
+            <tbody>
+              {p.slabs.map((s) => (
+                <tr key={s.label} className="border-t border-line"><td className="py-1.5">{s.label}</td><td className="num py-1.5 text-right">{s.portionText}</td><td className="py-1.5 text-right">{s.ratePct}%</td><td className="num py-1.5 text-right">{s.taxText}</td></tr>
+              ))}
+              <tr className="border-t border-line font-semibold"><td className="py-1.5" colSpan={3}>Gross tax</td><td className="num py-1.5 text-right">{p.grossText}</td></tr>
+            </tbody>
+          </table>
+          </div>
+        </Card>
+
+        <Card>
+          <h2 className="text-lg font-semibold">Invested this year</h2>
+          {p.investments.length === 0 && <p className="mt-3 text-sm text-secondary">Nothing marked yet. Mark DPS installments, Sanchayapatra or bonds as you buy them.</p>}
+          <ul className="mt-3 space-y-1.5">
+            {p.investments.map((i) => (
+              <li key={i.id} className="flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
+                <span className="min-w-0 flex-1 truncate">{i.option}{i.note && <span className="text-secondary"> · {i.note}</span>}</span>
+                <span className="text-xs text-secondary">{i.label}</span>
+                <b className="num">{i.amountText}</b>
+                <DeleteInvestment id={i.id} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Grow your money</h2>
+            <p className="text-xs text-secondary">{growData.profileText}</p>
+          </div>
+          <RiskQuizButton quiz={p.quiz} current={p.profile.riskProfile} />
+        </div>
+        <GrowCalculator initial={growData} />
+      </Card>
+
+      <Card className="mt-4">
+        <h2 id="where" className="scroll-mt-24 text-lg font-semibold">Where to invest</h2>
+        <p className="text-xs text-secondary">Where to buy each option, what it pays, the minimum and the papers you need</p>
+        <div className="mt-4 space-y-2">
+          {where.map((o) => (
+            <details key={o.key} className="group rounded-inner bg-white p-4">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 font-semibold">{o.name}</span>
+                {o.rebateEligible && <Chip tone="green">Rebate-eligible</Chip>}
+                <Chip tone={RISK_TONE[o.risk] ?? "neutral"} dot>{o.risk.toLowerCase()} risk</Chip>
+                <span className="text-xs text-secondary">{o.returnText} · {o.lockIn}</span>
+                <Icon name="chevron-down" size={16} className="transition-transform group-open:rotate-180" />
+              </summary>
+              {o.capText && <p className="mt-2 text-xs text-secondary">{o.capText}</p>}
+              <div className="mt-3 grid gap-2 md:grid-cols-2">
+                {o.providers.map((pr) => (
+                  <div key={pr.id} className="rounded-[14px] bg-card p-3 text-[13px]">
+                    <p className="flex items-center justify-between gap-2 font-semibold">{pr.name}<span className="text-xs font-normal text-secondary">{pr.channel}</span></p>
+                    <p className="mt-1">{pr.rateText} · from {pr.minAmountText} · {pr.lockIn}</p>
+                    <p className="mt-1 text-xs text-secondary">Bring: {pr.documents.join(", ")}</p>
+                    {pr.link && <a href={pr.link} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-blue hover:underline">Official site<Icon name="external-link" size={12} /></a>}
+                  </div>
+                ))}
+              </div>
+            </details>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-secondary">General information, not a recommendation of any provider. Confirm current rates with the provider.</p>
+      </Card>
+    </>
+  );
+}
+
+function Line({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <div className={cx("flex justify-between gap-3", bold && "font-semibold")}>
+      <span className={bold ? "" : "text-nav"}>{label}</span>
+      <span className="num">{value}</span>
+    </div>
+  );
+}

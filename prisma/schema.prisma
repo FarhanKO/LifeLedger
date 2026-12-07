@@ -1,0 +1,1348 @@
+// LifeLedger database schema (PostgreSQL + Prisma 7).
+// Money is always stored as integer paisa in BigInt columns (৳1 = 100 paisa).
+// Dates without a time (due dates, event days) use @db.Date.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────── Shared ───────────────────────────
+
+enum Role {
+  USER
+  COUNSELLOR
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role     @default(USER)
+  lifeStage    String? // set by onboarding, e.g. "Freelancer · Irregular income"
+  createdAt    DateTime @default(now())
+
+  wallets        Wallet[]
+  transactions   Transaction[]
+  categoryRules  CategoryRule[]
+  recurringRules RecurringRule[]
+  importBatches  ImportBatch[]
+  bills          Bill[]
+  bigEvents      BigEvent[]
+  calendarLink   CalendarLink?
+  calendarEvents CalendarEvent[]
+
+  assessments   AssessmentSnapshot[]
+  budgets       Budget[]
+  catchUps      CatchUpPlan[]
+  festivals     Festival[]
+  emergencyFund EmergencyFundProfile?
+  resilience    ResilienceSnapshot[]
+  scenarios     ShockScenario[]
+  recoveryPlans RecoveryPlan[]
+  bookings      Booking[]
+  payments      Payment[]
+  shareGrants   ShareGrant[]
+  counsellor    Counsellor?           @relation("CounsellorLogin")
+  forumPosts    ForumPost[]
+  forumReplies  ForumReply[]
+  forumVotes    ForumVote[]
+  forumReports  ForumReport[]
+
+  // Module 3
+  debts             Debt[]
+  iouContacts       IouContact[]
+  iouLoans          IouLoan[]
+  walletTransfers   WalletTransfer[]
+  insightFeedback   InsightFeedback[]
+  explanations      Explanation[]
+  goals             Goal[]
+  chatThreads       ChatThread[]
+  taxProfiles       TaxProfile[]
+  investments       Investment[]
+  alerts            Alert[]
+  alertPreference   AlertPreference?
+  pushSubscriptions PushSubscription[]
+  alertDeliveries   AlertDelivery[]
+  householdMembers  HouseholdMember[]
+  remittances       Remittance[]
+  lifeEvents        LifeEventPlan[]
+}
+
+// ───────────── Member 1 · Farhan · Module 1: Smart Income & Expense Tracker ─────────────
+
+// HOUSEHOLD = a member's "Household tab" (Module 3): what the household owes them (+) or they owe it (−).
+// It is not spendable money, so it is left out of wallet totals and liquid savings.
+enum WalletType {
+  CASH
+  BANK
+  MOBILE
+  HOUSEHOLD
+}
+
+enum TxType {
+  INCOME
+  EXPENSE
+}
+
+// The five money buckets. Only expenses carry a bucket; income has none.
+enum Bucket {
+  ESSENTIALS
+  DISCRETIONARY
+  DEBT
+  SAVINGS
+  GOALS
+}
+
+enum PayMethod {
+  CASH
+  BKASH
+  NAGAD
+  CARD
+  BANK
+}
+
+enum TxSource {
+  MANUAL
+  IMPORT
+  BILL
+  RECURRING
+}
+
+// PENDING = tagged once, LEARNED = tagged twice (now auto-applies), KEPT = user confirmed it.
+enum RuleStatus {
+  PENDING
+  LEARNED
+  KEPT
+}
+
+model Wallet {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String // "bKash", "DBBL Bank"
+  type      WalletType
+  label     String? // "In hand", "Mobile wallet", "Current"
+  mask      String? // last digits of the account, e.g. "458"
+  balance   BigInt     @default(0) // paisa; updated by every transaction
+  sortOrder Int        @default(0)
+  createdAt DateTime   @default(now())
+
+  transactions   Transaction[]
+  bills          Bill[]
+  recurringRules RecurringRule[]
+  transfersOut   WalletTransfer[] @relation("TransferFrom")
+  transfersIn    WalletTransfer[] @relation("TransferTo")
+
+  @@unique([userId, name])
+}
+
+// Money moved between two of the user's own wallets (e.g. bank → Household tab). Not income, not spending.
+model WalletTransfer {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromWalletId String
+  fromWallet   Wallet   @relation("TransferFrom", fields: [fromWalletId], references: [id], onDelete: Cascade)
+  toWalletId   String
+  toWallet     Wallet   @relation("TransferTo", fields: [toWalletId], references: [id], onDelete: Cascade)
+  amount       BigInt
+  note         String
+  occurredAt   DateTime
+  createdAt    DateTime @default(now())
+}
+
+model Category {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  kind   TxType
+  icon   String // lucide icon name used by the UI
+  bucket Bucket? // default bucket for an expense in this category
+
+  transactions   Transaction[]
+  rules          CategoryRule[]
+  recurringRules RecurringRule[]
+  bills          Bill[]
+}
+
+model Transaction {
+  id              String       @id @default(cuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  walletId        String
+  wallet          Wallet       @relation(fields: [walletId], references: [id])
+  type            TxType
+  amount          BigInt // paisa, always positive; type says in or out
+  occurredAt      DateTime
+  description     String
+  note            String?
+  categoryId      String
+  category        Category     @relation(fields: [categoryId], references: [id])
+  bucket          Bucket?
+  method          PayMethod
+  source          TxSource     @default(MANUAL)
+  autoCategorized Boolean      @default(false)
+  recurring       Boolean      @default(false)
+  dedupeKey       String // day|amount|merchant, used to spot CSV duplicates
+  importBatchId   String?
+  importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  billPayment     BillPayment?
+  debtPayment     DebtPayment?
+  iouPayment      IouPayment?
+  goalContrib     GoalContribution?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([userId, occurredAt])
+  @@index([userId, dedupeKey])
+}
+
+// Learned categorisation rule: merchant keyword -> category.
+model CategoryRule {
+  id         String     @id @default(cuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyword    String // normalised merchant, e.g. "pathao"
+  categoryId String
+  category   Category   @relation(fields: [categoryId], references: [id])
+  hits       Int        @default(1)
+  status     RuleStatus @default(PENDING)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@unique([userId, keyword])
+}
+
+// Monthly salary, retainer, auto-transfer… posted automatically by the recurring cron job.
+model RecurringRule {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  walletId    String
+  wallet      Wallet    @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  categoryId  String
+  category    Category  @relation(fields: [categoryId], references: [id])
+  type        TxType
+  amount      BigInt
+  description String
+  method      PayMethod
+  dayOfMonth  Int
+  nextRunOn   DateTime  @db.Date
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+}
+
+model ImportBatch {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName   String
+  totalRows  Int
+  imported   Int
+  duplicates Int
+  createdAt  DateTime @default(now())
+
+  transactions Transaction[]
+}
+
+// ───────────── Member 1 · Farhan · Module 2: Recurring Bills & Payment Calendar + Big-Event Countdown ─────────────
+
+enum Frequency {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+model Bill {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String // "DESCO electricity"
+  shortName       String? // label inside a calendar cell: "DESCO"
+  categoryId      String
+  category        Category  @relation(fields: [categoryId], references: [id])
+  walletId        String
+  wallet          Wallet    @relation(fields: [walletId], references: [id])
+  amount          BigInt
+  frequency       Frequency
+  dueDay          Int // 1–31 (clamped to the month's length)
+  startOn         DateTime  @db.Date // first due date; quarterly/yearly repeat from this month
+  note            String? // "Quarterly premium"
+  calendarEventId String? // id of the Google Calendar event (or mock event)
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  payments BillPayment[]
+}
+
+// One row per paid occurrence. Unpaid occurrences are calculated, not stored.
+model BillPayment {
+  id            String      @id @default(cuid())
+  billId        String
+  bill          Bill        @relation(fields: [billId], references: [id], onDelete: Cascade)
+  dueOn         DateTime    @db.Date
+  paidAt        DateTime
+  amount        BigInt
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@unique([billId, dueOn])
+}
+
+model BigEvent {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String // "Cousin's wedding"
+  shortName       String? // label inside a calendar cell: "Wedding"
+  details         String? // "gift, clothes, travel"
+  eventOn         DateTime @db.Date
+  planStart       DateTime @db.Date // when saving started; used for the on-track check
+  target          BigInt
+  saved           BigInt   @default(0)
+  reminderDays    Int[]    @default([90, 30, 7])
+  calendarEventId String?
+  createdAt       DateTime @default(now())
+}
+
+model CalendarLink {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider       String    @default("google")
+  mode           String // "mock" or "google" (CALENDAR_MODE when connected)
+  accountEmail   String?
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  popupMinutes   Int       @default(1440) // popup 1 day before
+  emailMinutes   Int       @default(4320) // email 3 days before
+  connectedAt    DateTime  @default(now())
+  lastSyncedAt   DateTime?
+}
+
+// Local store used by the mock calendar adapter (CALENDAR_MODE=mock).
+model CalendarEvent {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId String   @unique
+  title      String
+  startsOn   DateTime @db.Date
+  recurrence String? // RRULE, e.g. "RRULE:FREQ=MONTHLY;BYMONTHDAY=15"
+  reminders  Json
+  updatedAt  DateTime @updatedAt
+}
+
+// ───────────── Member 2 · Nafis Imtiaz Fuad · Module 1: Life-Stage Onboarding & Assessment ─────────────
+
+// Every save of the assessment is a numbered version, so snapshots can be compared over time.
+model AssessmentSnapshot {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  version         Int
+  status          String // "draft" | "final"
+  step            Int // last step the user reached (1–7)
+  answers         Json // { income, household, housing, obligations, savings, debts, goals } — amounts in taka
+  lifeStage       String // result of the rule-based classifier
+  lifeStageDetail String
+  reEvalNote      String? // why the life stage / EF target changed vs the previous version
+  createdAt       DateTime  @default(now())
+  submittedAt     DateTime?
+
+  @@unique([userId, version])
+}
+
+// ───────────── Member 2 · Nafis · Module 2: Personalized Budget & Festival Planner ─────────────
+
+// "Spent" is never stored: budget-versus-actual is calculated from the month's tracker transactions.
+model Budget {
+  id                 String       @id @default(cuid())
+  userId             String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month              String // "2026-11"
+  template           String // life-stage template used to build it, e.g. "Freelancer"
+  safeBaseline       BigInt // lowest monthly income of the last 6 months (irregular income)
+  expectedIncome     BigInt // what the plan was built on (= safe baseline for irregular income)
+  surplusApplied     BigInt       @default(0) // extra income already shared out by the surplus rule
+  maxCutPct          Int          @default(20) // comfort-first rule: the rebalancer cuts a line by at most 10–20%
+  prevDailyAllowance BigInt? // daily allowance before the last accepted rebalance
+  rebalancedAt       DateTime?
+  createdAt          DateTime     @default(now())
+  lines              BudgetLine[]
+
+  @@unique([userId, month])
+}
+
+model BudgetLine {
+  id           String  @id @default(cuid())
+  budgetId     String
+  budget       Budget  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  groupNo      Int // 1 fixed obligations · 2 essentials · 3 emergency savings · 4 debt · 5 goals · 6 discretionary
+  groupName    String
+  name         String
+  icon         String
+  kind         String  @default("PLAN") // PLAN · SET_ASIDE (seasonal cost saved monthly) · CATCH_UP (overspend recovery)
+  categoryName String? // tracker category whose spending counts against this line (null = money set aside, not spent)
+  planned      BigInt
+  locked       Boolean @default(false) // non-negotiable: the rebalancer never cuts it
+  note         String? // "Quarterly ৳3,200 · next due 14 Feb", "Hangover guardrail"
+  sortOrder    Int
+}
+
+// Life-stage budget templates (reference data maintained by the admin).
+model BudgetTemplate {
+  id             String @id @default(cuid())
+  lifeStage      String @unique // "Freelancer", "Student", "Family with dependents"…
+  groceriesPct   Int // % of the safe baseline when there is no spending history yet
+  transportPct   Int
+  savingsCapPct  Int // emergency saving is capped at this % of the baseline (keeps the month livable)
+  eatingOutShare Int // how what is left for discretionary spending is shared (adds up to 100)
+  shoppingShare  Int
+  funShare       Int
+}
+
+// Overspend that the rebalancer could not cover this month, recovered by extra saving over 1–3 months.
+model CatchUpPlan {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromMonth String // the month that was overspent
+  total     BigInt
+  months    Int // 1, 2 or 3
+  perMonth  BigInt
+  recovered BigInt   @default(0)
+  status    String   @default("ACTIVE") // ACTIVE → CLOSED when recovered >= total
+  createdAt DateTime @default(now())
+}
+
+// Festival Vault = openingVault + every "Festival bonus" income and "Festival vault" top-up in the tracker
+// between the previous festival and this one (so a bonus recorded anywhere lands here automatically).
+model Festival {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String // "Eid-ul-Fitr"
+  template     String? // festival cost template it was planned from
+  date         DateTime @db.Date
+  openingVault BigInt   @default(0) // ring-fenced before the user started tracking
+  shares       Json // planned split: [{ label, percent, color }]
+  createdAt    DateTime @default(now())
+}
+
+// Festival cost templates (reference data): Qurbani = cattle share, butcher fee, transport, gifts…
+model FestivalTemplate {
+  id         String @id @default(cuid())
+  name       String @unique
+  components Json // [{ label, percent, color }], percents add up to 100
+  sortOrder  Int    @default(0)
+}
+
+// ───────────── Member 3 · Taufiqur Rahman · Module 1: Emergency Fund & Cash-Runway Analyzer + Resilience ─────────────
+
+// The analyzer's inputs are not typed in here: essentials, dependents, income type, committed
+// spending and EMIs come from the latest assessment, and wallets and savings from the tracker.
+// The fund itself = openingBalance + every tracker entry in the "Emergency fund" category.
+model EmergencyFundProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  openingBalance BigInt   @default(0) // already in the fund before the user started tracking
+  updatedAt      DateTime @updatedAt
+}
+
+model ResilienceSnapshot {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month        String // "2026-11"
+  score        Int
+  runwayX10    Int // points × 10 (18.4 pts -> 184), keeps it an integer
+  savingsX10   Int
+  dtiX10       Int
+  stabilityX10 Int
+  createdAt    DateTime @default(now())
+
+  @@unique([userId, month])
+}
+
+// ───────────── Member 3 · Taufiqur · Module 2: Shock Simulator + Analytical Results + Recovery Planner ─────────────
+
+// Up to three saved scenarios per user (A · B · C) so they can be compared side by side.
+model ShockScenario {
+  id           String         @id @default(cuid())
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String // "Scenario A · combined"
+  title        String
+  shocks       Json // [{ type: JOB_LOSS | INCOME_CUT | MEDICAL | REPAIR | DEPENDENT, ... }]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  recoveries   RecoveryPlan[]
+}
+
+// Recovery Mode: a temporary emergency budget + weekly checklist, tracked until savings are back
+// at their pre-shock level; then the normal plan is restored (the cut budget lines get their old amounts).
+model RecoveryPlan {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scenarioId     String?
+  scenario       ShockScenario? @relation(fields: [scenarioId], references: [id], onDelete: SetNull)
+  trigger        String // "Scenario A · combined" or "Real event · Job loss"
+  status         String         @default("ACTIVE") // ACTIVE · RESTORED (savings recovered) · STOPPED (ended early)
+  preShockLiquid BigInt // liquid savings when Recovery Mode started
+  lowestLiquid   BigInt // lowest liquid savings seen since then
+  monthlyFreed   BigInt // what the emergency budget frees each month
+  budgetMonth    String? // the budget month whose lines were cut
+  savedLines     Json // [{ lineId, name, planned }] = the normal plan, put back on restore
+  startedAt      DateTime       @default(now())
+  endedAt        DateTime?
+  tasks          RecoveryTask[]
+}
+
+model RecoveryTask {
+  id        String       @id @default(cuid())
+  planId    String
+  plan      RecoveryPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  week      Int // 1–4
+  title     String
+  done      Boolean      @default(false)
+  doneAt    DateTime?
+  sortOrder Int
+}
+
+// ───────────── Member 4 · Shifat Sharif · Module 1: Counsellor & Emergency Help Directory, Booking & Forum ─────────────
+
+enum SlotStatus {
+  OPEN
+  BOOKED
+}
+
+// The admin checks a counsellor's credentials; only APPROVED counsellors are listed and bookable.
+enum CounsellorStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Counsellor {
+  id              String           @id @default(cuid())
+  userId          String?          @unique // the counsellor's own login (role COUNSELLOR)
+  user            User?            @relation("CounsellorLogin", fields: [userId], references: [id])
+  name            String
+  initials        String
+  tone            String // avatar colour: blue | green | amber | violet
+  credential      String // "FCA · Chartered Accountant"
+  experienceYears Int              @default(0)
+  about           String?
+  specializations String[]
+  languages       String[]
+  ratingX10       Int              @default(0) // average rating × 10 (4.9 -> 49), recalculated on every review
+  reviews         Int              @default(0)
+  fee             BigInt
+  minutes         Int              @default(45) // session length
+  status          CounsellorStatus @default(PENDING)
+  reviewNote      String? // the admin's reason when an application is rejected
+  sortOrder       Int              @default(0)
+  createdAt       DateTime         @default(now())
+
+  slots        CounsellorSlot[]
+  availability AvailabilityRule[]
+  leaves       CounsellorLeave[]
+  bookings     Booking[]
+  shareGrants  ShareGrant[]
+  accessLogs   AccessLog[]
+}
+
+// Weekly availability: "every Tuesday at 19:00". Concrete slots are created from these for the next 14 days.
+model AvailabilityRule {
+  id           String     @id @default(cuid())
+  counsellorId String
+  counsellor   Counsellor @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  weekday      Int // 0 = Sunday … 6 = Saturday
+  time         String // "19:00" in Dhaka time
+
+  @@unique([counsellorId, weekday, time])
+}
+
+// A day off: no slots are offered on it.
+model CounsellorLeave {
+  id           String     @id @default(cuid())
+  counsellorId String
+  counsellor   Counsellor @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  day          DateTime   @db.Date
+
+  @@unique([counsellorId, day])
+}
+
+model CounsellorSlot {
+  id           String     @id @default(cuid())
+  counsellorId String
+  counsellor   Counsellor @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  startsAt     DateTime
+  status       SlotStatus @default(OPEN)
+  booking      Booking?
+
+  @@unique([counsellorId, startsAt])
+}
+
+// Emergency Help Directory, maintained by the admin.
+model EmergencyContact {
+  id        String  @id @default(cuid())
+  type      String // MEDICAL | LEGAL | DEBT | INSURANCE | JOB_LOSS
+  title     String // "999"
+  subtitle  String // "Medical · police · fire"
+  action    String // what to do or the number to call
+  phone     String? // tap-to-call number
+  link      String? // e.g. a map search for nearby hospitals
+  template  String? // pre-written letter; {name}, {loans} and {emi} are filled from the user's assessment
+  icon      String
+  sortOrder Int     @default(0)
+}
+
+model ForumPost {
+  id        String        @id @default(cuid())
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  board     String
+  title     String
+  body      String
+  anonymous Boolean
+  upvotes   Int           @default(0)
+  hidden    Boolean       @default(false) // hidden by an admin after a report
+  createdAt DateTime      @default(now())
+  replies   ForumReply[]
+  reports   ForumReport[]
+}
+
+model ForumReply {
+  id         String    @id @default(cuid())
+  postId     String
+  post       ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  authorName String
+  verified   Boolean   @default(false) // written by an admin-verified counsellor
+  accepted   Boolean   @default(false) // the poster marked it as the most helpful answer
+  body       String
+  upvotes    Int       @default(0)
+  createdAt  DateTime  @default(now())
+}
+
+// One upvote per person per post or reply (targetId is the post's or the reply's id).
+model ForumVote {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetId  String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, targetId])
+}
+
+// A post reported for admin review. status: OPEN → HIDDEN (post removed) or DISMISSED.
+model ForumReport {
+  id         String    @id @default(cuid())
+  postId     String
+  post       ForumPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reason     String
+  status     String    @default("OPEN")
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@unique([postId, userId])
+}
+
+// ───────────── Member 4 · Shifat · Module 2: Paid Consultations & Action Plans (SSLCommerz + Google Meet) ─────────────
+
+// Status flow: PENDING → AWAITING_PAYMENT → CONFIRMED → COMPLETED, or DECLINED / CANCELLED.
+// A follow-up proposed by the counsellor is a new booking that starts at AWAITING_PAYMENT.
+model Booking {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counsellorId    String
+  counsellor      Counsellor      @relation(fields: [counsellorId], references: [id])
+  slotId          String?         @unique
+  slot            CounsellorSlot? @relation(fields: [slotId], references: [id])
+  proposedSlotId  String? // the counsellor proposed another time; that slot is held until the user answers
+  followUpOfId    String? // set when this is a paid follow-up of an earlier session
+  followUpOf      Booking?        @relation("FollowUps", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUps       Booking[]       @relation("FollowUps")
+  startsAt        DateTime
+  minutes         Int
+  topic           String
+  note            String?
+  fee             BigInt
+  status          String
+  events          Json // timeline: [{ step, at, detail }]
+  meetLink        String?
+  calendarEventId String? // the Google Calendar (or mock) event with the Meet link
+  privateNotes    String? // the counsellor's own notes — never shown to the user
+  rating          Int?
+  review          String?
+  createdAt       DateTime        @default(now())
+
+  tasks       ActionTask[]
+  payments    Payment[]
+  shareGrants ShareGrant[]
+}
+
+// One row per SSLCommerz payment attempt. A booking is Confirmed only after the IPN and the
+// validation API agree (status VALID). Refunds go through the SSLCommerz refund API.
+model Payment {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingId     String
+  booking       Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tranId        String    @unique // our transaction id sent to SSLCommerz
+  amount        BigInt
+  method        String // BKASH · NAGAD · CARD
+  status        String    @default("INITIATED") // INITIATED → VALID or FAILED; VALID → REFUNDED
+  valId         String? // SSLCommerz validation id
+  bankTranId    String? // needed by the refund API
+  cardType      String? // "BKASH-BKash", "VISA-Dutch Bangla"…
+  commissionPct Int // platform commission at the time of payment (admin setting)
+  validatedAt   DateTime?
+  refundAmount  BigInt?
+  refundRefId   String?
+  refundedAt    DateTime?
+  createdAt     DateTime  @default(now())
+}
+
+// Platform-wide settings maintained by the admin, e.g. commissionPct = "10".
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model ActionTask {
+  id            String    @id @default(cuid())
+  bookingId     String
+  booking       Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  title         String
+  dueOn         DateTime  @db.Date
+  doneOn        DateTime? @db.Date
+  progress      Int       @default(0) // 0–100
+  progressLabel String?
+  sortOrder     Int
+}
+
+// Time-boxed consent: what a counsellor may see of the user's data (read-only, only these sections).
+model ShareGrant {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counsellorId  String
+  counsellor    Counsellor  @relation(fields: [counsellorId], references: [id])
+  bookingId     String?
+  booking       Booking?    @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  expiresAt     DateTime // access ends by itself after this
+  revokedAt     DateTime?
+  cashflow      Boolean
+  budget        Boolean
+  debts         Boolean
+  emergencyFund Boolean
+  simulations   Boolean
+  views         Int         @default(0)
+  lastViewedAt  DateTime?
+  createdAt     DateTime    @default(now())
+  accessLogs    AccessLog[]
+}
+
+// Every time a counsellor opens a shared summary, one row is written here.
+model AccessLog {
+  id           String     @id @default(cuid())
+  grantId      String
+  grant        ShareGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  counsellorId String
+  counsellor   Counsellor @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  sections     String[] // what was shown
+  viewedAt     DateTime   @default(now())
+}
+
+// ───────────── Member 1 · Farhan · Module 3: Debt Manager & Dhar-Dena (IOU) Ledger + Lending Trust Score ─────────────
+
+// A formal debt (bank loan, card, BNPL…). Outstanding balance = openingBalance − principal of every payment,
+// so deleting a payment's tracker entry automatically puts the balance back.
+model Debt {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String // "Laptop loan"
+  kind           String // PERSONAL_LOAN · CREDIT_CARD · EDUCATION · HOME · BNPL · OTHER
+  lender         String // "City Bank"
+  principal      BigInt // amount originally borrowed
+  openingBalance BigInt // outstanding when it was added to LifeLedger
+  rateBps        Int // yearly interest in basis points: 14% = 1400 (keeps it an integer)
+  installment    BigInt // monthly installment / minimum payment
+  tenureMonths   Int
+  startOn        DateTime      @db.Date // first installment date
+  billId         String?       @unique // its installment in the Payment Calendar (bills module)
+  customOrder    Int           @default(0) // the user's own order for the "Custom" repayment strategy
+  closedAt       DateTime? // set when the balance reaches 0
+  createdAt      DateTime      @default(now())
+  payments       DebtPayment[]
+}
+
+model DebtPayment {
+  id            String      @id @default(cuid())
+  debtId        String
+  debt          Debt        @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  paidOn        DateTime    @db.Date
+  amount        BigInt
+  interest      BigInt // part of the payment that was interest for the month
+  principal     BigInt // part that lowered the balance
+  extra         Boolean     @default(false) // an extra payment on top of the installment
+  transactionId String      @unique // the expense in the tracker (deleting it removes this payment)
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+}
+
+// Dhar-Dena: people the user lends to or borrows from (friends, relatives, colleagues, a shop's baki khata).
+model IouContact {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String? // for the WhatsApp / SMS reminder link
+  relation  String // FRIEND · RELATIVE · COLLEAGUE · SHOP · OTHER
+  createdAt DateTime  @default(now())
+  loans     IouLoan[]
+
+  @@unique([userId, name])
+}
+
+// Peer debt, kept apart from formal debt: it never counts in the debt-to-income ratio.
+model IouLoan {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactId     String
+  contact       IouContact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  direction     String // LENT (they owe me) · BORROWED (I owe them)
+  amount        BigInt
+  startedOn     DateTime     @db.Date
+  dueOn         DateTime     @db.Date // expected return date
+  rateBps       Int          @default(0) // usually 0%
+  installments  Int          @default(1) // 1 = paid back in one go
+  note          String?
+  settledOn     DateTime?    @db.Date // set when fully repaid
+  transactionId String? // the money that left / entered a wallet (optional: goods on baki have none)
+  createdAt     DateTime     @default(now())
+  payments      IouPayment[]
+}
+
+model IouPayment {
+  id            String       @id @default(cuid())
+  loanId        String
+  loan          IouLoan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  amount        BigInt
+  paidOn        DateTime     @db.Date
+  transactionId String?      @unique
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
+}
+
+// ───────────── Shared · Insights Engine (suggestion feedback adjusts future ranking weights) ─────────────
+
+model InsightFeedback {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // one suggestion, e.g. "PAY_EXTRA|<debtId>"
+  kind      String // TRIM · FDR · PAY_EXTRA · AUTO_SAVE · GOAL_CATCH_UP
+  response  String // ACCEPTED · DISMISSED · QUESTIONED
+  createdAt DateTime @default(now())
+
+  @@index([userId, kind])
+}
+
+// ───────────── Member 2 · Nafis · Module 3: Savings Goal Planner ─────────────
+
+// The emergency fund is not stored here: it is shown as the first goal, read live from the emergency module.
+model Goal {
+  id            String             @id @default(cuid())
+  userId        String
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  kind          String // MARRIAGE · EDUCATION · TRAVEL · HOME · HAJJ · GADGET · OTHER
+  icon          String
+  target        BigInt
+  targetDate    DateTime           @db.Date
+  priority      Int // 1 high · 2 medium · 3 low
+  openingSaved  BigInt             @default(0) // saved before the goal was tracked
+  lifeEventId   String? // created from a life-event plan
+  createdAt     DateTime           @default(now())
+  contributions GoalContribution[]
+}
+
+// Saved = openingSaved + contributions; each contribution is an expense in the tracker (Goals bucket).
+model GoalContribution {
+  id            String      @id @default(cuid())
+  goalId        String
+  goal          Goal        @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  amount        BigInt
+  madeOn        DateTime    @db.Date
+  transactionId String      @unique
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+}
+
+// ───────────── Member 2 · Nafis · Module 3: AI Money Assistant (Gemini) ─────────────
+
+model ChatThread {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id        String     @id @default(cuid())
+  threadId  String
+  thread    ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role      String // user · assistant
+  text      String
+  guard     String? // why a guardrail answered instead of the model: OFF_TOPIC · NO_PICKS
+  handoff   String? // counsellor specialization offered ("Debt & rescheduling")
+  provider  String? // gemini · mock (which provider wrote an assistant answer)
+  createdAt DateTime   @default(now())
+}
+
+// ───────────── Member 3 · Taufiqur · Module 3: Tax Rebate & Investment Planner + Grow Your Money + Where to Invest ─────────────
+
+// NBR rules for one fiscal year (July–June), maintained by the admin. Amounts in JSON are taka.
+model TaxYear {
+  id              String   @id @default(cuid())
+  label           String   @unique // "2026-27"
+  startsOn        DateTime @db.Date // 1 July
+  endsOn          DateTime @db.Date // 30 June (last day to invest for the rebate)
+  taxFree         Json // { GENERAL: 350000, WOMAN_SENIOR: 400000, DISABLED: 475000, FREEDOM_FIGHTER: 500000 }
+  slabs           Json // after the tax-free limit: [{ width: 100000, ratePct: 5 }, …, { width: null, ratePct: 30 }]
+  salaryExemptCap BigInt // salary exemption = lower of 1/3 of salary or this cap
+  rebateIncomePct Int // rebate ≤ 3% of taxable income
+  rebateInvestPct Int // rebate ≤ 15% of eligible investment
+  rebateCap       BigInt // rebate ≤ ৳10,00,000
+  minimumTax      Json // { DHAKA_CTG: 5000, OTHER_CITY: 4000, ELSEWHERE: 3000 }
+  inflationPct    Int // used by the Grow Your Money projection
+  active          Boolean  @default(false)
+}
+
+// Investment options with their return ranges (admin reference data).
+model InvestmentOption {
+  id             String               @id @default(cuid())
+  key            String               @unique // DPS · FDR · SANCHAYAPATRA · TBOND · MUTUAL_FUND · SHARES · INSURANCE
+  name           String
+  rebateEligible Boolean
+  annualCap      BigInt? // most that counts for the rebate in a year (DPS ৳1,20,000); null = no own cap
+  returnMinBps   Int
+  returnMaxBps   Int
+  risk           String // LOW · MEDIUM · HIGH
+  minYears       Int // shortest goal horizon it suits
+  maxYears       Int? // longest (null = any)
+  growthOnly     Boolean              @default(false) // DSE shares: only for Growth profiles
+  lockIn         String
+  sortOrder      Int                  @default(0)
+  providers      InvestmentProvider[]
+}
+
+// "Where to Invest": where and how to buy each option (admin reference data).
+model InvestmentProvider {
+  id        String           @id @default(cuid())
+  optionKey String
+  option    InvestmentOption @relation(fields: [optionKey], references: [key], onDelete: Cascade)
+  name      String // "Sonali Bank", "National Savings Directorate"
+  channel   String // "Any branch", "Post office", "Online (BO account)"
+  rateText  String // "10.5% for 2 years"
+  minAmount BigInt
+  lockIn    String
+  documents String[] // ["NID", "TIN certificate", "2 photos"]
+  link      String?
+  sortOrder Int              @default(0)
+}
+
+model TaxProfile {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fiscalYear     String // "2026-27"
+  grossSalary    BigInt // yearly, before the exemption
+  festivalBonus  BigInt
+  businessIncome BigInt // freelance or business earnings
+  otherIncome    BigInt
+  category       String // GENERAL · WOMAN_SENIOR · DISABLED · FREEDOM_FIGHTER (sets the tax-free limit)
+  location       String // DHAKA_CTG · OTHER_CITY · ELSEWHERE (sets the minimum tax)
+  riskProfile    String? // CONSERVATIVE · BALANCED · GROWTH (from the quiz)
+  riskAnswers    Json?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, fiscalYear])
+}
+
+// An investment the user marked as made; rebate-eligible ones lower this fiscal year's tax.
+model Investment {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fiscalYear String
+  optionKey  String
+  providerId String?
+  amount     BigInt
+  madeOn     DateTime @db.Date
+  goalId     String? // tracked against this goal (a goal contribution was recorded)
+  note       String?
+  createdAt  DateTime @default(now())
+}
+
+// ───────────── Member 3 · Taufiqur · Module 3: Financial Risk Alerts (Resend + Web Push) ─────────────
+
+model Alert {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       String // BUDGET_OVERRUN · CASH_SHORTAGE · DEBT_BURDEN · LOW_FUND · LARGE_TX · GOAL_BEHIND
+  severity   String // INFO · WARNING · CRITICAL
+  title      String
+  body       String
+  link       String // the fix: /budget, /shock-simulator, /debts…
+  linkLabel  String
+  dedupeKey  String // the same risk is raised once (e.g. "CASH_SHORTAGE|2026-11-09")
+  status     String          @default("OPEN") // OPEN · DISMISSED
+  readAt     DateTime?
+  createdAt  DateTime        @default(now())
+  deliveries AlertDelivery[]
+
+  @@unique([userId, dedupeKey])
+}
+
+// The user's own thresholds, channels and quiet hours.
+model AlertPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dtiPct          Int      @default(40) // debt burden above this % of income
+  largeTxMultiple Int      @default(3) // a transaction over N× its category average
+  shortageDays    Int      @default(7) // bills due in the next N days vs the balance
+  fundMonths      Int      @default(1) // emergency fund below N months of essentials
+  email           Boolean  @default(true) // critical alerts by email (Resend)
+  push            Boolean  @default(true) // critical alerts as browser push
+  quietStart      String? // "22:00" Dhaka time; email/push wait until quiet hours end
+  quietEnd        String? // "07:00"
+  weeklyDigest    Boolean  @default(false)
+  mutedKinds      String[] @default([])
+  updatedAt       DateTime @updatedAt
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+}
+
+// Every email / push sent (or held for quiet hours). Resend's webhooks update the status of emails.
+model AlertDelivery {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId    String?
+  alert      Alert?   @relation(fields: [alertId], references: [id], onDelete: SetNull)
+  channel    String // EMAIL · PUSH
+  kind       String // ALERT · DIGEST
+  to         String // email address or push endpoint host
+  subject    String
+  body       String
+  mode       String // mock · resend · webpush
+  providerId String?  @unique // Resend email id (webhooks find the row by it)
+  status     String // HELD · SENT · DELIVERED · BOUNCED · OPENED · FAILED
+  events     Json     @default("[]") // [{ type, at }]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ───────────── Member 4 · Shifat · Module 3: Household Collaboration & Remittance Tracker ─────────────
+
+model Household {
+  id          String                @id @default(cuid())
+  name        String
+  createdAt   DateTime              @default(now())
+  members     HouseholdMember[]
+  expenses    SharedExpense[]
+  settlements Settlement[]
+  budgetLines HouseholdBudgetLine[]
+  goals       SharedGoal[]
+  activity    HouseholdActivity[]
+}
+
+model HouseholdMember {
+  id          String          @id @default(cuid())
+  householdId String
+  household   Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email       String
+  name        String
+  role        String // OWNER · CONTRIBUTOR · VIEWER
+  status      String // INVITED · ACTIVE · DECLINED
+  tabWalletId String? // the member's "Household tab" wallet in their tracker
+  visible     String[]        @default([]) // personal items shared with the household: income · budget · goals · emergencyFund · debts
+  invitedAt   DateTime        @default(now())
+  joinedAt    DateTime?
+  shares      ExpenseShare[]
+
+  @@unique([householdId, email])
+}
+
+// Split rule: EQUAL · PERCENT (custom) · INCOME (income-proportional). Each share is an expense in that member's tracker.
+model SharedExpense {
+  id           String         @id @default(cuid())
+  householdId  String
+  household    Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  paidById     String // HouseholdMember id
+  title        String
+  categoryName String
+  amount       BigInt
+  spentOn      DateTime       @db.Date
+  splitRule    String
+  transferId   String? // the payer's wallet → Household tab transfer (undone if the expense is deleted)
+  createdAt    DateTime       @default(now())
+  shares       ExpenseShare[]
+}
+
+model ExpenseShare {
+  id          String          @id @default(cuid())
+  expenseId   String
+  expense     SharedExpense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId    String
+  member      HouseholdMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  percentX100   Int // 33.33% → 3333
+  amount        BigInt
+  transactionId String? // the share as an expense in that member's tracker
+}
+
+model Settlement {
+  id           String    @id @default(cuid())
+  householdId  String
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  fromMemberId String
+  toMemberId   String
+  amount       BigInt
+  settledOn    DateTime  @db.Date
+  createdAt    DateTime  @default(now())
+}
+
+model HouseholdBudgetLine {
+  id           String    @id @default(cuid())
+  householdId  String
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  categoryName String
+  monthlyLimit BigInt
+
+  @@unique([householdId, categoryName])
+}
+
+model SharedGoal {
+  id            String                   @id @default(cuid())
+  householdId   String
+  household     Household                @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name          String
+  target        BigInt
+  targetDate    DateTime                 @db.Date
+  createdAt     DateTime                 @default(now())
+  contributions SharedGoalContribution[]
+}
+
+model SharedGoalContribution {
+  id            String     @id @default(cuid())
+  goalId        String
+  goal          SharedGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  memberId      String
+  amount        BigInt
+  madeOn        DateTime   @db.Date
+  transactionId String? // the expense in the member's own tracker
+}
+
+model HouseholdActivity {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  actor       String
+  text        String
+  createdAt   DateTime  @default(now())
+}
+
+// One foreign inflow. Net BDT = credited − fees (+ 2.5% incentive when it was credited); compared with the market rate.
+model Remittance {
+  id                String   @id @default(cuid())
+  userId            String // who recorded it
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  receivedById      String // the member whose tracker got the income (often the same user)
+  currency          String // USD · EUR · GBP · SAR · AED · MYR
+  foreignCents      BigInt // $205.00 → 20500
+  channel           String // BANK (SWIFT) · EXCHANGE_HOUSE · APP
+  channelName       String // "Wise", "Western Union", "Payoneer"
+  creditedBdt       BigInt // paisa the bank/MFS converted it to
+  fees              BigInt   @default(0)
+  marketRateX10000  Int // the day's market rate, BDT per unit × 10,000 (122.5 → 1225000)
+  incentiveCredited Boolean // the 2.5% government incentive was paid
+  receivedOn        DateTime @db.Date
+  walletId          String // the receiving bank or MFS account
+  transactionId     String? // the income in the receiver's tracker
+  linked            Boolean  @default(false) // true = an income that was already in the tracker (not created here)
+  createdAt         DateTime @default(now())
+}
+
+// Daily market rates from the ExchangeRate API (or the fixture), cached once per day and currency.
+model FxRate {
+  id        String   @id @default(cuid())
+  day       DateTime @db.Date
+  currency  String
+  bdtX10000 Int
+  source    String // fixture · exchangerate-api
+  createdAt DateTime @default(now())
+
+  @@unique([day, currency])
+}
+
+// MFS cash-out fee table (admin reference data). fee = fixed + amount × rateBps / 10,000 for amounts ≤ upTo.
+model MfsFee {
+  id        String  @id @default(cuid())
+  provider  String // bKash · Nagad · Rocket
+  method    String // AGENT · ATM · BANK_TRANSFER
+  upTo      BigInt? // this rate applies to one withdrawal up to this amount (null = any amount)
+  rateBps   Int // 1.85% → 185
+  fixed     BigInt  @default(0)
+  note      String?
+  sortOrder Int     @default(0)
+}
+
+// ───────────── Member 4 · Shifat · Module 3: Life-Event Financial Planner & Adaptive Re-Planning ─────────────
+
+// Typical cost components per event (admin reference data). Amounts in taka at today's prices.
+model LifeEventTemplate {
+  id          String @id @default(cuid())
+  type        String @unique // MARRIAGE · MOVING_OUT · CHILD · EDUCATION_LOCAL · EDUCATION_ABROAD · HOME · JOB_CHANGE · BUSINESS
+  name        String
+  icon        String
+  components  Json // [{ label, amount }]
+  monthlyCost BigInt // ongoing cost after the event (a child: ৳12,000 a month)
+  sortOrder   Int    @default(0)
+}
+
+model LifeEventPlan {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String
+  name         String
+  eventDate    DateTime  @db.Date
+  components   Json // [{ label, amount, included }] at today's prices (taka)
+  monthlyCost  BigInt
+  inflationBps Int // 9% → 900
+  savedSoFar   BigInt    @default(0)
+  status       String    @default("PLANNED") // PLANNED · HAPPENED
+  goalId       String? // saved as a savings goal
+  whatChanged  Json? // the "What changed" summary written when the event is confirmed
+  happenedOn   DateTime? @db.Date
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// Shared Insights Engine — "News & reads" for Things to Know (NewsData.io, NEWS_MODE=mock|live).
+// One row per article; the cron job refreshes them every morning and keeps the newest 50.
+model NewsArticle {
+  id          String   @id @default(cuid())
+  articleId   String   @unique // NewsData.io article_id (mock ids start with "mock_")
+  title       String
+  description String?
+  link        String
+  source      String
+  imageUrl    String?
+  topic       String // loans · remittance · prices · tax · savings · banking · general (rules.newsTopic)
+  publishedAt DateTime
+  fetchedAt   DateTime @default(now())
+
+  @@index([publishedAt])
+}
+
+// Shared Insights Engine — saved "Explain this" texts. One row per item and exact set of facts, so asking again
+// about unchanged numbers reuses the text instead of calling Claude again. source: claude · rules
+model Explanation {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectKey String // "suggestion:TRIM|Clothing", "thing:tax", "safe:safe"
+  factsHash  String // sha256 of the facts JSON
+  source     String
+  text       Json // { summary, points[], nextStep }
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, subjectKey, factsHash])
+}
+
+// ───────────── Member 1 · Farhan · Cash-Flow Analysis: machine-learning models ─────────────
+// Training data: synthetic Bangladeshi households whose averages are calibrated to the BBS Household Income and
+// Expenditure Survey 2022 (income, spending, food share). Generated once by the seed (modules/ml/dataset.ts).
+
+model MlHousehold {
+  id         Int     @id // 1 … 1200
+  area       String // "Dhaka" | "Chattogram" | "Other city" | "Rural"
+  incomeType String // SALARY | FREELANCE | BUSINESS | STUDENT (same values as onboarding)
+  members    Int
+  dependants Int
+  renting    Boolean
+  hindu      Boolean // celebrates Durga Puja (Eid spending is lower, Puja spending higher)
+  hasLoan    Boolean
+
+  // Last 6 months as shares of income, for the "households like you" comparison (kNN reads only this table).
+  avgIncome        BigInt // paisa
+  essentialsPct    Float
+  discretionaryPct Float
+  debtPct          Float
+  savedPct         Float
+
+  months MlHouseholdMonth[]
+}
+
+model MlHouseholdMonth {
+  householdId   Int
+  household     MlHousehold @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  month         String // "2025-03"
+  income        BigInt
+  food          BigInt // part of essentials (HIES food share)
+  essentials    BigInt
+  discretionary BigInt
+  debt          BigInt // loan installments
+
+  @@id([householdId, month])
+}
+
+// A trained model: its weights and its test results (the dashboard shows both). Retrained by /api/cron/ml-train.
+model MlModel {
+  name      String   @id // "spend-forecast-1" | "spend-forecast-2" | "overspend-risk"
+  kind      String // "ridge" | "logistic"
+  weights   Json // { features, mean, scale, coef, intercept }
+  metrics   Json // test-set results
+  rows      Int // training samples
+  trainedAt DateTime
+}

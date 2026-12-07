@@ -1,0 +1,287 @@
+"use client";
+// Bills screen (Figma 02): month calendar, Upcoming 30 days, bill-to-balance check,
+// big-event countdown and the Google Calendar card. All changes go through the REST API.
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api } from "@/components/api";
+import { PageHeader } from "@/components/shell/PageHeader";
+import type { Category, Wallet } from "@/components/tracker/types";
+import { Icon } from "@/components/ui/Icon";
+import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { BillModal } from "./BillModal";
+import { EventModal, SetAsideModal } from "./EventModals";
+import type { BalanceCheck, BigEvent, CalendarItem, CalendarMonth, CalendarStatus, Upcoming } from "./types";
+
+type Props = {
+  calendar: CalendarMonth;
+  upcoming: Upcoming;
+  balance: BalanceCheck;
+  events: BigEvent[];
+  calendarStatus: CalendarStatus;
+  wallets: Wallet[];
+  categories: Category[];
+};
+
+const PILL: Record<string, string> = {
+  PAID: "bg-green-bg text-green",
+  DUE: "bg-blue-bg text-blue",
+  OVERDUE: "bg-red-bg text-red",
+  EVENT: "bg-violet-bg text-violet",
+};
+
+const EVENT_CHIP: Record<string, { tone: Tone; text: (e: BigEvent) => string }> = {
+  READY: { tone: "green", text: () => "Ready" },
+  ON_TRACK: { tone: "green", text: () => "On track" },
+  BEHIND: { tone: "amber", text: (e) => `Behind by ${e.behindByText}` },
+  URGENT: { tone: "red", text: (e) => `Urgent · behind ${e.behindByText}` },
+};
+
+export function BillsView({ calendar: initialCalendar, upcoming, balance, events, calendarStatus, wallets, categories }: Props) {
+  const router = useRouter();
+  // The server sends this month's calendar; other months are fetched from GET /api/bills/calendar.
+  const [otherMonth, setOtherMonth] = useState<CalendarMonth | null>(null);
+  const calendar = otherMonth ?? initialCalendar;
+  const [billModal, setBillModal] = useState<{ id?: string } | null>(null);
+  const [eventModal, setEventModal] = useState<{ event?: BigEvent } | null>(null);
+  const [asideFor, setAsideFor] = useState<BigEvent | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState("");
+
+  async function showMonth(month: string) {
+    setBusy("month");
+    try {
+      setOtherMonth(month === initialCalendar.month ? null : await api<CalendarMonth>(`/api/bills/calendar?month=${month}`));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function act(label: string, fn: () => Promise<string>) {
+    setBusy(label);
+    setMessage(null);
+    try {
+      setMessage({ ok: true, text: await fn() });
+      router.refresh(); // re-renders this month, the upcoming list, balance check and countdown
+      if (otherMonth) setOtherMonth(await api<CalendarMonth>(`/api/bills/calendar?month=${otherMonth.month}`));
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const markPaid = (billId: string, dueOn: string) =>
+    act(`pay-${billId}-${dueOn}`, async () => {
+      const res = await api<{ bill: { name: string }; paid: { dueLabel: string; amountText: string }; wallet: { name: string; balanceText: string } }>(`/api/bills/${billId}/pay`, { body: { dueOn } });
+      return `${res.bill.name} (${res.paid.dueLabel}) paid — ${res.paid.amountText} recorded in Transactions. ${res.wallet.name}: ${res.wallet.balanceText}.`;
+    });
+
+  const sync = () =>
+    act("sync", async () => {
+      if (!calendarStatus.connected) {
+        const res = await api<{ authUrl?: string; message?: string }>("/api/calendar/connect", { method: "POST" });
+        if (res.authUrl) {
+          window.location.href = res.authUrl; // google mode → consent screen
+          return "Opening Google…";
+        }
+      }
+      const res = await api<{ billsSynced: number; eventsSynced: number }>("/api/calendar/sync", { method: "POST" });
+      return `Synced ${res.billsSynced} bills and ${res.eventsSynced} big events to Google Calendar.`;
+    });
+
+  const shown = upcoming.items.slice(0, 6);
+  const more = upcoming.items.slice(6);
+  const event = events[0];
+
+  return (
+    <>
+      <PageHeader
+        title="Bills & payment calendar"
+        subtitle="Recurring payments, synced to your Google Calendar"
+        actions={
+          <>
+            <Button icon="chevron-left" href="/transactions">Transactions</Button>
+            <Button icon={busy === "sync" ? "loader" : "refresh"} onClick={sync} disabled={busy === "sync"}>
+              {calendarStatus.connected ? "Synced with Google" : "Connect Google"}
+            </Button>
+            <Button variant="primary" icon="plus" onClick={() => setBillModal({})}>Add bill</Button>
+          </>
+        }
+      />
+
+      {message && (
+        <p className={cx("mt-4 rounded-[14px] px-4 py-3 text-sm", message.ok ? "bg-green-bg text-green" : "bg-red-bg text-red")}>{message.text}</p>
+      )}
+
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-4">
+          {/* Month calendar */}
+          <Card>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-lg font-semibold">{calendar.label}</h2>
+              <div className="flex gap-1.5">
+                <button onClick={() => showMonth(calendar.prev)} className="grid size-8 place-items-center rounded-full bg-white hover:bg-active" aria-label="Previous month"><Icon name="chevron-left" size={16} /></button>
+                <button onClick={() => showMonth(calendar.next)} className="grid size-8 place-items-center rounded-full bg-white hover:bg-active" aria-label="Next month"><Icon name="chevron-right" size={16} /></button>
+              </div>
+              <div className="ml-auto flex flex-wrap gap-1.5">
+                <Chip tone="green" dot>Paid</Chip>
+                <Chip tone="blue" dot>Due</Chip>
+                <Chip tone="red" dot>Overdue</Chip>
+                <Chip tone="violet" dot>Event</Chip>
+              </div>
+            </div>
+            <div className="mt-4 overflow-x-auto">
+              <div className={cx("min-w-[560px] transition-opacity", busy === "month" && "opacity-50")}>
+                <div className="grid grid-cols-7 gap-2 pb-2">
+                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <span key={d} className="caption px-1">{d}</span>)}
+                </div>
+                <div className="grid gap-2">
+                  {calendar.weeks.map((week, i) => (
+                    <div key={i} className="grid grid-cols-7 gap-2">
+                      {week.map((day) => (
+                        <div key={day.date} className={cx("min-h-[88px] rounded-[14px] p-2", day.inMonth ? "bg-white" : "bg-white/50", day.isToday && "ring-2 ring-ink")}>
+                          <span className={cx("grid size-6 place-items-center rounded-full text-xs font-semibold", day.isToday ? "bg-ink text-white" : day.inMonth ? "text-primary" : "text-muted")}>{day.day}</span>
+                          {day.inMonth && (
+                            <div className="mt-1 space-y-1">
+                              {day.items.map((item) => <CalendarPill key={`${item.kind}-${item.id}`} item={item} onOpen={() => item.kind === "bill" ? setBillModal({ id: item.id }) : setEventModal({ event: events.find((e) => e.id === item.id) })} />)}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          {/* Bill-to-balance check */}
+          <section className={cx("flex flex-col gap-4 rounded-[24px] p-5 sm:flex-row sm:items-center", balance.ok ? "bg-green-bg" : "bg-red-bg")}>
+            <span className={cx("grid size-10 shrink-0 place-items-center rounded-[12px] bg-white", balance.ok ? "text-green" : "text-red")}>
+              <Icon name={balance.ok ? "circle-check" : "alert"} size={20} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[15px] font-semibold">{balance.message}</p>
+              <p className="mt-0.5 text-[13px] text-nav">
+                Due before {balance.beforeLabel}: {balance.dueText} · Available in {listNames(balance.wallets)}: {balance.availableText}
+                {!balance.ok && <> · Short by {balance.shortText}</>}
+              </p>
+            </div>
+            {!balance.ok && <Button href="/transactions" className="shrink-0">Move {balance.suggestedMoveText}</Button>}
+          </section>
+        </div>
+
+        <div className="space-y-4">
+          {/* Upcoming 30 days */}
+          <Card>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Upcoming 30 days</h2>
+              <Chip tone="ink">{upcoming.dueBeforeNextIncome.totalText} due</Chip>
+            </div>
+            <p className="mt-0.5 text-xs text-secondary">Before your next income on {upcoming.dueBeforeNextIncome.beforeLabel}</p>
+            <div className="mt-3 space-y-2">
+              {shown.map((item) => (
+                <div key={`${item.billId}-${item.dueOn}`} className="flex items-center gap-3">
+                  <span className={cx("grid w-11 shrink-0 rounded-[10px] bg-white py-1 text-center", item.status === "OVERDUE" && "bg-red-bg")}>
+                    <span className={cx("text-[10px] font-semibold", item.status === "OVERDUE" ? "text-red" : "text-secondary")}>{item.tile.month}</span>
+                    <span className="text-[15px] font-bold leading-4">{item.tile.day}</span>
+                  </span>
+                  <button className="min-w-0 flex-1 text-left" onClick={() => setBillModal({ id: item.billId })}>
+                    <span className="block truncate text-sm font-semibold">{item.name}</span>
+                    <span className={cx("block truncate text-xs", item.status === "OVERDUE" ? "text-red" : item.urgent ? "text-amber" : "text-secondary")}>{item.label}</span>
+                  </button>
+                  <span className="text-right">
+                    <span className="num block text-sm font-semibold">{item.amountText}</span>
+                    <button onClick={() => markPaid(item.billId, item.dueOn)} disabled={busy !== ""} className="text-xs font-medium text-blue hover:underline disabled:opacity-50">
+                      {busy === `pay-${item.billId}-${item.dueOn}` ? "Paying…" : "Mark paid"}
+                    </button>
+                  </span>
+                </div>
+              ))}
+              {upcoming.items.length === 0 && <p className="rounded-inner bg-white p-4 text-center text-sm text-secondary">Nothing due in the next 30 days.</p>}
+            </div>
+            {more.length > 0 && (
+              <p className="mt-3 truncate text-xs text-secondary">+ {more.length} more · {more.slice(0, 3).map((m) => m.shortName).join(", ")}…</p>
+            )}
+          </Card>
+
+          {/* Big-event countdown */}
+          <Card hero>
+            {event ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="caption !text-secondary">Big-event countdown</p>
+                  <Chip tone={EVENT_CHIP[event.status].tone} dot>{EVENT_CHIP[event.status].text(event)}</Chip>
+                </div>
+                <button className="mt-3 flex w-full items-center gap-3 text-left" onClick={() => setEventModal({ event })}>
+                  <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-ink text-white">
+                    <span className="text-center leading-none"><span className="block text-xl font-bold">{event.daysLeft}</span><span className="text-[10px]">days</span></span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[17px] font-semibold">{event.name}</span>
+                    <span className="block truncate text-xs text-secondary">{event.eventLabel}{event.details ? ` · ${event.details}` : ""}</span>
+                  </span>
+                </button>
+                <div className="mt-4 flex justify-between text-xs">
+                  <span className="font-medium">{event.savedText} of {event.targetText} set aside</span>
+                  <span className="text-secondary">{event.percent}%</span>
+                </div>
+                <Progress value={event.percent} className="mt-2" />
+                <p className="mt-3 text-xs leading-5 text-nav">
+                  Set aside {event.perWeekText} a week to be ready. Reminders:{" "}
+                  {event.reminders.map((r) => (r.sent ? `${r.days} days ✓` : `${r.days} days on ${r.onLabel}`)).join(" · ")}
+                  {event.inGoogleCalendar && " · also in Google Calendar"}.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <Button size="sm" variant="primary" icon="plus" onClick={() => setAsideFor(event)}>Set aside</Button>
+                  <Button size="sm" onClick={() => setEventModal({})}>New event</Button>
+                </div>
+              </>
+            ) : (
+              <div className="text-center">
+                <p className="caption !text-secondary">Big-event countdown</p>
+                <p className="mt-3 text-sm text-nav">A wedding, Eid or admission fee coming up? Plan for it here.</p>
+                <Button size="sm" variant="primary" icon="plus" className="mt-3" onClick={() => setEventModal({})}>Add a big event</Button>
+              </div>
+            )}
+          </Card>
+
+          {/* Google Calendar */}
+          <Card className="!p-4">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-white text-blue"><Icon name="calendar" size={19} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{calendarStatus.connected ? "Google Calendar connected" : "Google Calendar"}</p>
+                <p className="truncate text-xs text-secondary">{calendarStatus.summary}</p>
+              </div>
+              {calendarStatus.connected ? <Chip tone="green" dot>{calendarStatus.mode === "mock" ? "Live · mock" : "Live"}</Chip> : <Button size="sm" variant="soft" onClick={sync}>Connect</Button>}
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      {billModal && (
+        <BillModal billId={billModal.id} wallets={wallets} categories={categories} onClose={() => setBillModal(null)} onSaved={(text) => { setBillModal(null); setMessage({ ok: true, text }); router.refresh(); }} />
+      )}
+      {eventModal && (
+        <EventModal event={eventModal.event} onClose={() => setEventModal(null)} onSaved={(text) => { setEventModal(null); setMessage({ ok: true, text }); router.refresh(); }} />
+      )}
+      {asideFor && (
+        <SetAsideModal event={asideFor} wallets={wallets} onClose={() => setAsideFor(null)} onSaved={(text) => { setAsideFor(null); setMessage({ ok: true, text }); router.refresh(); }} />
+      )}
+    </>
+  );
+}
+
+function CalendarPill({ item, onOpen }: { item: CalendarItem; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} title={`${item.label} · ${item.amountText} · ${item.status.toLowerCase()}`} className={cx("block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-medium", PILL[item.status])}>
+      {item.label}
+    </button>
+  );
+}
+
+/** ["Cash","bKash","Nagad","DBBL Bank"] → "Cash, bKash, Nagad & DBBL Bank". */
+function listNames(names: string[]) {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : (names[0] ?? "your wallets");
+}

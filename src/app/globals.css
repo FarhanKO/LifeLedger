@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* LifeLedger design tokens (from the Figma design system, node 1:40). */
+@theme {
+  --font-sans: var(--font-jakarta), var(--font-taka), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #ffffff;
+  --color-card: #f1f4fa; /* sidebar + outer cards */
+  --color-active: #dce6fa; /* active nav, soft buttons */
+  --color-hero: #d6e2fb;
+  --color-hero-to: #e8effd;
+  --color-ink: #14161f; /* primary buttons, dark chips */
+  --color-primary: #1a1d29; /* main text */
+  --color-nav: #4a5065;
+  --color-secondary: #7c8295;
+  --color-muted: #a5abbd;
+  --color-line: #e3e8f2;
+
+  --color-green: #16a34a;
+  --color-green-bg: #dcf5e5;
+  --color-amber: #d97706;
+  --color-amber-bg: #fdf0d5;
+  --color-red: #e5484d;
+  --color-red-bg: #fde4e4;
+  --color-blue: #3b6fe0;
+  --color-blue-bg: #dce6fa;
+  --color-violet: #7c5ce0;
+  --color-violet-bg: #ece6fd;
+
+  --radius-outer: 32px;
+  --radius-inner: 20px;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-primary);
+}
+
+/* Caption/11 Caps from the type ramp: section labels like OVERVIEW. */
+.caption {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+/* Hero cards use the soft blue gradient. */
+.hero {
+  background: linear-gradient(135deg, var(--color-hero), var(--color-hero-to));
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
