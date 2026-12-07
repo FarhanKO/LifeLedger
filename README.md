@@ -29,13 +29,13 @@ Three roles: **User**, **Financial Counsellor** (verified by an admin; the only 
 
 | API | Used for | Switch |
 |---|---|---|
-| Google Calendar + Meet | Bill reminders, consultation links | `CALENDAR_MODE=mock\|google` |
-| SSLCommerz (sandbox) | Paid consultations | `PAYMENT_MODE=mock\|sandbox` |
-| Gemini | AI Money Assistant (read-only snapshot) | `AI_MODE=mock\|`FX_MODE=fixture|live` |
-| Resend | Alert and digest emails | `EMAIL_MODE=mock\|resend` |
-| ExchangeRate API | Remittance conversion | `FX_MODE=fixture|live`\|live` |
-| NewsData.io | News & reads on the dashboard | `NEWS_MODE=mock\|`FX_MODE=fixture|live` |
-| Claude API | Wording for "Explain this" | `CLAUDE_MODE=mock\|`FX_MODE=fixture|live` |
+| Google Calendar + Meet | Bill reminders, consultation links | `CALENDAR_MODE` = mock / google |
+| SSLCommerz (sandbox) | Paid consultations | `PAYMENT_MODE` = mock / sandbox |
+| Gemini | AI Money Assistant (read-only snapshot) | `AI_MODE` = mock / live |
+| Resend | Alert and digest emails | `EMAIL_MODE` = mock / resend |
+| ExchangeRate API | Remittance conversion | `FX_MODE` = fixture / live |
+| NewsData.io | News & reads on the dashboard | `NEWS_MODE` = mock / live |
+| Claude API | Wording for "Explain this" | `CLAUDE_MODE` = mock / live |
 
 ## Repository layout
 
