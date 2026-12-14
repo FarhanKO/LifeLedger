@@ -51,7 +51,7 @@ const GROUPS = [
 // Counsellors and admins get their own short menus.
 const ROLE_GROUPS: Record<string, typeof GROUPS> = {
   COUNSELLOR: [{ title: "Counsellor", items: [{ href: "/counsellor", label: "My desk", icon: "user-check" }, { href: "/counsellor/earnings", label: "Earnings", icon: "banknote" }, { href: "/community", label: "Community", icon: "community" }] }],
-  ADMIN: [{ title: "Admin", items: [{ href: "/admin", label: "Admin panel", icon: "shield-check" }, { href: "/admin/reference", label: "Reference data", icon: "sliders" }] }],
+  ADMIN: [{ title: "Admin", items: [{ href: "/admin", label: "Admin panel", icon: "shield-check" }, { href: "/admin/support", label: "Support queue", icon: "inbox" }, { href: "/admin/help", label: "Help articles", icon: "file-text" }, { href: "/admin/reference", label: "Reference data", icon: "sliders" }] }],
 };
 
 // Below 1024px: four tabs plus "More", which opens a drawer with every page.
@@ -112,6 +112,7 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
   const [drawer, setDrawer] = useState(false);
   const [closing, setClosing] = useState(false); // the "More" sheet slides down before it is removed
   const closeDrawer = () => setClosing(true);
+  const helpActive = pathname.startsWith("/help") || pathname.startsWith("/support");
   const subtitle = user.role === "COUNSELLOR" ? "Financial counsellor" : user.role === "ADMIN" ? "Administrator" : (user.lifeStage ?? "Finish your assessment");
 
   async function logout() {
@@ -145,7 +146,8 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
         </nav>
         <div className="mt-4 space-y-1 border-t border-line pt-4">
           {user.role === "USER" && <NavLink href="/settings" label="Settings" icon="settings" active={pathname.startsWith("/settings")} />}
-          {user.role === "USER" && <NavLink href="/help" label="Help & support" icon="help" active={pathname.startsWith("/help")} />}
+          {/* Every role: the Help Center and (users, counsellors) their support requests. */}
+          <NavLink href="/help" label="Help & support" icon="help" active={helpActive} />
           <button onClick={logout} className="flex h-11 w-full items-center gap-3.5 rounded-[12px] px-3.5 text-[15px] text-nav hover:bg-white/60">
             <Icon name="log-out" size={21} />
             Log out
@@ -201,6 +203,9 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
                 </div>
               </div>
             ))}
+            <Link href="/help" onClick={closeDrawer} className={cx("mt-2 flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", helpActive ? "bg-active font-medium" : "bg-white text-nav")}>
+              <Icon name="help" size={18} />Help & support
+            </Link>
           </div>
         </div>
       )}

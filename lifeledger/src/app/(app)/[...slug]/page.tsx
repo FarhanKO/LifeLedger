@@ -1,4 +1,4 @@
-// Sidebar items that have no screen yet (Settings, Help).
+// Sidebar items that have no screen yet (Settings).
 import { notFound } from "next/navigation";
 import { TopBar } from "@/components/shell/TopBar";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -9,7 +9,6 @@ import { pageUser } from "@/server/engine/policy/auth";
 
 const PAGES: Record<string, { title: string; text: string; icon: string }> = {
   settings: { title: "Settings", text: "Account profile and settings are a shared workflow, coming soon.", icon: "settings" },
-  help: { title: "Help & support", text: "Help articles are coming soon.", icon: "help" },
 };
 
 export default async function ComingSoon({ params }: { params: Promise<{ slug: string[] }> }) {

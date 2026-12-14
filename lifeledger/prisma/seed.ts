@@ -10,6 +10,8 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import type { Bucket, PayMethod, TxSource } from "../src/generated/prisma/enums";
 import { newsTopic } from "../src/server/engine/insights/rules";
 import { MOCK_NEWS } from "../src/server/infra/news";
+import { now } from "../src/server/core/time";
+import { seedHelp } from "./seed-help";
 
 export const DEMO_PASSWORD = "LifeLedger@2026";
 
@@ -23,7 +25,7 @@ async function main() {
   // Start clean (CASCADE also empties every table that points at these).
   await prisma.$executeRawUnsafe(
     `TRUNCATE "User", "Category", "Counsellor", "EmergencyContact", "ForumPost", "CalendarEvent", "BudgetTemplate", "FestivalTemplate", "PlatformSetting",
-      "Household", "TaxYear", "InvestmentOption", "MfsFee", "LifeEventTemplate", "FxRate", "NewsArticle" CASCADE`,
+      "Household", "TaxYear", "InvestmentOption", "MfsFee", "LifeEventTemplate", "FxRate", "NewsArticle", "HelpArticle" CASCADE`,
   );
 
   // ── Reference data: categories with their default bucket ──
@@ -240,6 +242,7 @@ async function main() {
   console.log(`ML dataset: ${dataset.households} households, ${dataset.months} months · ` + trained.models.map((m) => `${m.name} (${m.rows} rows)`).join(", "));
 
   await seedModule3(rafi.id, w, cat, txIds, passwordHash);
+  await seedHelp(prisma, now());
   console.log(`Seeded. Log in as rafi@lifeledger.test / ${DEMO_PASSWORD}`);
 }
 

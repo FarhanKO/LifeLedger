@@ -76,6 +76,12 @@ model User {
   householdMembers  HouseholdMember[]
   remittances       Remittance[]
   lifeEvents        LifeEventPlan[]
+
+  // Help & support (shared)
+  helpVotes      HelpVote[]
+  supportTickets SupportTicket[]
+  supportPosts   SupportMessage[]
+
 }
 
 // ───────────── Member 1 · Farhan · Module 1: Smart Income & Expense Tracker ─────────────
@@ -1364,4 +1370,84 @@ model MlModel {
   metrics   Json // test-set results
   rows      Int // training samples
   trainedAt DateTime
+}
+
+// ───────────── Shared · Help & support: Help Center articles and support tickets ─────────────
+
+// A Help Center article. The admin writes and edits them on /admin/help.
+// body: paragraphs separated by a blank line; "## " starts a heading and "- " a bullet point.
+model HelpArticle {
+  id        String       @id @default(cuid())
+  slug      String       @unique // its address: /help/<slug>
+  topic     String // one of TOPICS in modules/support/rules.ts
+  title     String
+  summary   String
+  body      String
+  keywords  String[] // extra words people search with (e.g. "bkash", "csv")
+  audience  HelpAudience @default(ALL)
+  linkHref  String? // the app page the article explains ("Open this page")
+  sortOrder Int          @default(0)
+  published Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  votes     HelpVote[]
+}
+
+enum HelpAudience {
+  ALL
+  USER
+  COUNSELLOR
+}
+
+// "Was this helpful?" — one answer per person per article (they can change it).
+model HelpVote {
+  id        String      @id @default(cuid())
+  articleId String
+  article   HelpArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  helpful   Boolean
+  createdAt DateTime    @default(now())
+
+  @@unique([articleId, userId])
+}
+
+// A request to the LifeLedger support team (users and counsellors open them; admins answer).
+model SupportTicket {
+  id              String           @id @default(cuid())
+  number          Int              @unique @default(autoincrement()) // shown as LL-1001
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        String // one of CATEGORIES in modules/support/rules.ts
+  subject         String
+  status          TicketStatus     @default(OPEN)
+  priority        TicketPriority   @default(NORMAL)
+  responseDueAt   DateTime // when support should have replied (support hours, see rules.addSupportHours)
+  firstResponseAt DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime
+  updatedAt       DateTime // last message or status change
+  messages        SupportMessage[]
+}
+
+enum TicketStatus {
+  OPEN // waiting for the support team
+  ANSWERED // support replied, waiting for the person
+  CLOSED
+}
+
+enum TicketPriority {
+  NORMAL
+  HIGH
+}
+
+model SupportMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  fromStaff Boolean // written by an admin (shown as "LifeLedger Support")
+  body      String
+  createdAt DateTime
 }
