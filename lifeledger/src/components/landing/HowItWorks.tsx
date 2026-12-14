@@ -1,7 +1,7 @@
 // "How it works": the four steps from pressing "Create free account" to using the plan every day.
 // The steps really are a sequence, so they are numbered and joined by a dashed line on wide screens.
 import { Icon } from "@/components/ui/Icon";
-import { CtaLink, h2 } from "./Explained";
+import { AUTH, CtaLink, h2 } from "./Explained";
 
 const STEPS = [
   { title: "Create your account", text: "Your name, email and a password. Counsellors also add their credentials for an admin to check.", time: "About 1 minute", icon: "user-plus" },
@@ -37,7 +37,7 @@ export function HowItWorks() {
         </ol>
 
         <div className="mt-14 max-w-[22rem]">
-          <CtaLink id="steps-signup" href="/signup" hint="Opens step 1, the short sign-up form. It's free, and you can change your answers later.">
+          <CtaLink id="steps-signup" href={AUTH.signup} hint="Opens step 1, the short sign-up form. It's free, and you can change your answers later.">
             Start with step 1
           </CtaLink>
         </div>

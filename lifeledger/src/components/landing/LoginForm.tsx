@@ -1,10 +1,10 @@
 "use client";
-// Login form. Calls POST /api/auth/login, which sets the session cookie and says where this role's home is.
+// Login form, shown in the homepage pop-up (AuthPopup). Calls POST /api/auth/login, which sets the session cookie and says where this role's home is.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
-import { ctaClass } from "@/components/landing/Explained";
+import { AUTH, ctaClass } from "@/components/landing/Explained";
 import { GoogleButton, OrDivider } from "@/components/landing/GoogleButton";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
@@ -34,7 +34,7 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <h1 className="text-[32px] font-bold leading-tight tracking-[-0.025em]">Welcome back</h1>
+        <h1 id="auth-title" className="text-[28px] font-bold leading-tight tracking-[-0.025em]">Welcome back</h1>
         <p className="mt-2 text-[15px] leading-6 text-nav">Log in to see your plan, what is safe to spend, and what is due next.</p>
       </div>
 
@@ -64,13 +64,11 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
         </p>
       </div>
 
-      <div className="rounded-[20px] bg-card p-4">
-        <p className="text-sm font-semibold">New to LifeLedger?</p>
-        <p id="login-signup-hint" className="mt-1 text-[13px] leading-5 text-nav">Making an account is free and takes about two minutes. No bank details needed.</p>
-        <Link href="/signup" aria-describedby="login-signup-hint" className="mt-3 inline-flex h-10 items-center gap-2 rounded-[12px] border border-line bg-white px-4 text-sm font-semibold hover:bg-active">
-          <Icon name="user-plus" size={16} />Create a free account
-        </Link>
-      </div>
+      <p className="text-sm leading-6 text-nav">
+        New to LifeLedger?{" "}
+        <Link href={AUTH.signup} scroll={false} className="font-semibold text-blue hover:underline">Create a free account</Link>
+        <span className="text-secondary">. It takes about two minutes, and no bank details are needed.</span>
+      </p>
 
       <p className="text-xs leading-5 text-muted">Demo accounts are listed at the top of prisma/seed.ts.</p>
     </form>

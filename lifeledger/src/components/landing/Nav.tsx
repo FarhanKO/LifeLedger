@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Logo } from "@/components/shell/Sidebar";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/primitives";
-import { CtaLink, SECTIONS, Tip } from "./Explained";
+import { AUTH, CtaLink, SECTIONS, Tip } from "./Explained";
 
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);
@@ -43,12 +43,12 @@ export function Nav() {
 
         <div className="ml-auto flex items-center gap-2">
           <Tip id="nav-login-tip" text="Already have an account? Log in to open your dashboard. Counsellors go to their workspace and admins to the admin panel.">
-            <Link href="/login" aria-describedby="nav-login-tip" className="hidden h-11 items-center rounded-[14px] px-4 text-[15px] font-semibold text-primary hover:bg-card sm:inline-flex">
+            <Link href={AUTH.login} scroll={false} aria-describedby="nav-login-tip" className="hidden h-11 items-center rounded-[14px] px-4 text-[15px] font-semibold text-primary hover:bg-card sm:inline-flex">
               Log in
             </Link>
           </Tip>
           <Tip id="nav-signup-tip" text="New here? Make a free account with your name, email and a password. Then answer a few short questions so your plan fits your life (about 2 minutes).">
-            <Link href="/signup" aria-describedby="nav-signup-tip" className="hidden h-11 items-center gap-2 rounded-[14px] bg-ink px-4 text-[15px] font-semibold text-white hover:bg-black sm:inline-flex">
+            <Link href={AUTH.signup} scroll={false} aria-describedby="nav-signup-tip" className="hidden h-11 items-center gap-2 rounded-[14px] bg-ink px-4 text-[15px] font-semibold text-white hover:bg-black sm:inline-flex">
               Create free account
             </Link>
           </Tip>
@@ -78,9 +78,10 @@ export function Nav() {
                 </li>
               ))}
             </ul>
-            <div className="mt-5 grid gap-5 border-t border-line pt-6 sm:grid-cols-2">
-              <CtaLink id="menu-signup" href="/signup" hint="Free. Name, email and a password, then a 2-minute setup about your income and family.">Create free account</CtaLink>
-              <CtaLink id="menu-login" href="/login" variant="secondary" hint="Already registered? Opens your dashboard, bills and alerts.">Log in</CtaLink>
+            {/* A click on either button (it opens the log-in / sign-up pop-up) also closes this menu. */}
+            <div onClick={() => setOpen(false)} className="mt-5 grid gap-5 border-t border-line pt-6 sm:grid-cols-2">
+              <CtaLink id="menu-signup" href={AUTH.signup} hint="Free. Name, email and a password, then a 2-minute setup about your income and family.">Create free account</CtaLink>
+              <CtaLink id="menu-login" href={AUTH.login} variant="secondary" hint="Already registered? Opens your dashboard, bills and alerts.">Log in</CtaLink>
             </div>
           </div>
         </div>

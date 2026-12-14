@@ -15,6 +15,13 @@ const STYLES: Record<Variant, string> = {
   "outline-light": "border border-white/45 text-white hover:bg-white/10",
 };
 
+/** Log in and sign up open as a pop-up over the homepage (see AuthPopup), so these links only add ?auth=… */
+export const AUTH = {
+  login: "/?auth=login",
+  signup: "/?auth=signup",
+  counsellor: "/?auth=signup&role=counsellor",
+};
+
 /** The homepage sections, for the top bar, its phone menu and the footer. */
 export const SECTIONS = [
   { href: "#features", label: "Features", about: "Everything LifeLedger can do, in four groups" },
@@ -44,7 +51,8 @@ export function CtaLink({ id, href, hint, children, variant = "primary", icon, c
   const onDark = variant === "light" || variant === "outline-light";
   return (
     <div className={cx("flex flex-col gap-2.5", className)}>
-      <Link href={href} aria-describedby={`${id}-hint`} className={cx(ctaClass, STYLES[variant])}>
+      {/* scroll={false}: opening the pop-up must not jump the page back to the top */}
+      <Link href={href} scroll={!href.startsWith("/?auth")} aria-describedby={`${id}-hint`} className={cx(ctaClass, STYLES[variant])}>
         {icon && <Icon name={icon} size={18} />}
         {children}
       </Link>

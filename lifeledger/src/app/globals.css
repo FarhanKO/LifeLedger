@@ -76,6 +76,9 @@ body {
   --animate-mic-ring: mic-ring 1.4s ease-out infinite;
   --animate-voice-bar: voice-bar 0.9s ease-in-out infinite;
   --animate-marquee: marquee 70s linear infinite; /* homepage ledger strip */
+  --animate-bar-grow: bar-grow 700ms var(--ease-out-soft) backwards; /* homepage phone chart */
+  --animate-line-draw: line-draw 900ms ease-out 900ms backwards;
+  --animate-intro-out: intro-out 500ms ease-in forwards; /* homepage intro screen */
 
   @keyframes page-in {
     from { opacity: 0; transform: translateY(8px); }
@@ -128,6 +131,17 @@ body {
   /* The list is drawn twice side by side, so moving it left by half loops without a jump. */
   @keyframes marquee {
     to { transform: translateX(-50%); }
+  }
+  /* Bars grow up from their base (the bar sets transform-origin: bottom). */
+  @keyframes bar-grow {
+    from { transform: scaleY(0); }
+  }
+  /* The trend line draws itself: its dash starts fully offset (pathLength = 1). */
+  @keyframes line-draw {
+    from { stroke-dashoffset: 1; }
+  }
+  @keyframes intro-out {
+    to { opacity: 0; transform: scale(1.02); visibility: hidden; }
   }
 }
 

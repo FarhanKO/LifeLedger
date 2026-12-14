@@ -52,14 +52,16 @@ const GROUPS: FeatureGroup[] = [
 
 export function Features({ counsellor }: { counsellor: ShowcaseCounsellor | null }) {
   return (
-    <section id="features" aria-labelledby="features-title" className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:py-28">
-      <div className="max-w-[44rem]">
+    // The negative scroll margin skips the empty top padding, so "Features" in the top bar brings the heading,
+    // the group buttons and the panel into view together, just under the bar.
+    <section id="features" aria-labelledby="features-title" className="mx-auto max-w-[1200px] -scroll-mt-12 px-5 py-20 sm:px-8 lg:-scroll-mt-20 lg:py-28">
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-end lg:gap-16">
         <h2 id="features-title" className={h2}>Everything your money needs, in one place</h2>
-        <p className="mt-5 text-[17px] leading-7 text-nav">
+        <p className="max-w-[34rem] text-[17px] leading-7 text-nav">
           Seventeen tools, grouped the way you will use them. Pick a group to see what is inside.
         </p>
       </div>
-      <div className="mt-12">
+      <div className="mt-8">
         <FeatureTabs
           groups={GROUPS}
           previews={{ track: <TrackPreview />, plan: <PlanPreview />, shocks: <ShockPreview />, help: <HelpPreview counsellor={counsellor} /> }}

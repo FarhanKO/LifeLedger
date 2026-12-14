@@ -1,10 +1,10 @@
 // The last part of the homepage: privacy promises, frequently asked questions, the closing call to action and the footer.
 import Image from "next/image";
+import Link from "next/link";
 import aerial from "@/assets/landing/dhaka-aerial.jpg";
 import { Logo } from "@/components/shell/Sidebar";
 import { Icon } from "@/components/ui/Icon";
-import type { Helpline } from "./Counsellors";
-import { CtaLink, h2, SECTIONS } from "./Explained";
+import { AUTH, CtaLink, h2, SECTIONS } from "./Explained";
 
 const PROMISES = [
   { icon: "lock", title: "No bank passwords or PINs", text: "Type your balances in, or import a statement file you downloaded yourself. LifeLedger cannot log in to your bank or bKash." },
@@ -52,7 +52,7 @@ const QUESTIONS = [
 
 export function Faq() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:py-28">
+    <section id="faq" aria-labelledby="faq-title" className="mx-auto max-w-[1200px] -scroll-mt-12 px-5 py-20 sm:px-8 lg:-scroll-mt-20 lg:py-28">
       <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
         <div className="lg:sticky lg:top-28 lg:self-start">
           <h2 id="faq-title" className={h2}>Good to know before you start</h2>
@@ -90,8 +90,8 @@ export function FinalCta() {
             It is free, and setting up takes about two minutes. You will know what is safe to spend before your next bill arrives.
           </p>
           <div className="mt-9 grid gap-5 sm:grid-cols-2">
-            <CtaLink id="final-signup" href="/signup" variant="light" icon="user-plus" hint="Name, email and a password. No bank details needed.">Create free account</CtaLink>
-            <CtaLink id="final-login" href="/login" variant="outline-light" hint="Already registered? Pick up where you left off.">Log in</CtaLink>
+            <CtaLink id="final-signup" href={AUTH.signup} variant="light" icon="user-plus" hint="Name, email and a password. No bank details needed.">Create free account</CtaLink>
+            <CtaLink id="final-login" href={AUTH.login} variant="outline-light" hint="Already registered? Pick up where you left off.">Log in</CtaLink>
           </div>
         </div>
       </div>
@@ -99,15 +99,15 @@ export function FinalCta() {
   );
 }
 
-export function Footer({ helplines }: { helplines: Helpline[] }) {
+export function Footer() {
   const account = [
-    { href: "/signup", label: "Create free account" },
-    { href: "/login", label: "Log in" },
-    { href: "/signup?role=counsellor", label: "Apply as a counsellor" },
+    { href: AUTH.signup, label: "Create free account" },
+    { href: AUTH.login, label: "Log in" },
+    { href: AUTH.counsellor, label: "Apply as a counsellor" },
   ];
   return (
     <footer className="mt-20 border-t border-line bg-card/60 lg:mt-28">
-      <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-[1200px] gap-10 px-5 py-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-[1.6fr_1fr_1fr]">
         <div>
           <Logo />
           <p className="mt-4 max-w-xs text-sm leading-6 text-nav">Your financial co-pilot for life in Bangladesh.</p>
@@ -117,16 +117,13 @@ export function Footer({ helplines }: { helplines: Helpline[] }) {
         </div>
         <FooterLinks title="On this page" links={SECTIONS.map((s) => ({ href: s.href, label: s.label }))} />
         <FooterLinks title="Your account" links={account} />
-        {helplines.length > 0 && (
-          <FooterLinks title="Urgent help" links={helplines.map((h) => ({ href: `tel:${h.phone}`, label: `${h.title} · ${h.subtitle}` }))} />
-        )}
       </div>
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-[1200px] flex-col gap-2 px-5 py-6 text-xs leading-5 text-secondary sm:px-8 lg:flex-row lg:justify-between lg:gap-10">
           <p className="shrink-0">© 2026 LifeLedger. Built by Group 06 for CSE471.</p>
           <p className="lg:text-right">
-            Photos from <a href="https://unsplash.com" className="underline underline-offset-2 hover:text-primary">Unsplash</a> by Aejaz Memon, Sanket Mishra,
-            Muhammad Rizqi, MD Mubinur Rahman, Rajat Sarki, DP Singh Bhullar, Tasin and MSI Sakib.
+            Photos from <a href="https://unsplash.com" className="underline underline-offset-2 hover:text-primary">Unsplash</a> by Mediamodifier, Sanket Mishra,
+            Muhammad Rizqi, MD Mubinur Rahman, Rajat Sarki, DP Singh Bhullar and MSI Sakib.
           </p>
         </div>
       </div>
@@ -140,7 +137,7 @@ function FooterLinks({ title, links }: { title: string; links: { href: string; l
       <p className="text-sm font-semibold">{title}</p>
       <ul className="mt-4 space-y-2.5">
         {links.map((l) => (
-          <li key={l.href}><a href={l.href} className="text-sm text-nav hover:text-primary">{l.label}</a></li>
+          <li key={l.href}><Link href={l.href} scroll={!l.href.startsWith("/?auth")} className="text-sm text-nav hover:text-primary">{l.label}</Link></li>
         ))}
       </ul>
     </div>

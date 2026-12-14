@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/primitives";
 import { formatBDT, toPaisa } from "@/server/core/money";
 import { monthlyToClose, runwayMonths, targetMonths } from "@/server/modules/emergency/rules";
-import { CtaLink, h2 } from "./Explained";
+import { AUTH, CtaLink, h2 } from "./Explained";
 
 const SCALE = 12; // the month bar shows one year
 
@@ -25,7 +25,7 @@ export function RunwayCalculator() {
   const perMonth = monthlyToClose(gap, 12); // what to save each month to close the gap in a year
 
   return (
-    <section id="calculator" aria-labelledby="calc-title" className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:py-28">
+    <section id="calculator" aria-labelledby="calc-title" className="mx-auto max-w-[1200px] -scroll-mt-12 px-5 py-20 sm:px-8 lg:-scroll-mt-20 lg:py-28">
       <div className="hero rounded-[40px] p-5 sm:p-10 lg:p-14">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
           <div>
@@ -102,7 +102,7 @@ export function RunwayCalculator() {
               </p>
             </div>
 
-            <CtaLink id="calc-signup" href="/signup" className="mt-7" hint="These numbers are not kept. Your account builds this plan from your real balances and updates it as you spend.">
+            <CtaLink id="calc-signup" href={AUTH.signup} className="mt-7" hint="These numbers are not kept. Your account builds this plan from your real balances and updates it as you spend.">
               Get my full plan
             </CtaLink>
           </div>

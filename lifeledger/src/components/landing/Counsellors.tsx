@@ -1,14 +1,12 @@
 // "Talk to a real person": what booking a verified counsellor is like, the top-rated approved counsellors
-// (read from the database), and the public emergency helplines from the admin-maintained Emergency Help Directory.
+// (read from the database), and the buttons to book one or apply to become one.
 import Image from "next/image";
 import talk from "@/assets/landing/counsellor-talk.jpg";
 import { AVATAR } from "@/components/counsellors/types";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/primitives";
-import { CtaLink, h2 } from "./Explained";
+import { AUTH, CtaLink, h2 } from "./Explained";
 import type { ShowcaseCounsellor } from "./Features";
-
-export type Helpline = { id: string; title: string; subtitle: string; action: string; phone: string | null };
 
 const POINTS = [
   { icon: "credit-card", text: "Pay by bKash, Nagad or card. You see the fee before you book." },
@@ -16,7 +14,7 @@ const POINTS = [
   { icon: "lock", text: "Share your numbers only if you choose, for a set time. You can see every time they looked." },
 ];
 
-export function Counsellors({ team, helplines }: { team: { count: number; topics: number; counsellors: ShowcaseCounsellor[] } | null; helplines: Helpline[] }) {
+export function Counsellors({ team }: { team: { count: number; topics: number; counsellors: ShowcaseCounsellor[] } | null }) {
   return (
     <section id="counsellors" aria-labelledby="counsellors-title" className="mx-auto max-w-[1200px] px-5 pb-20 sm:px-8 lg:pb-28">
       <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
@@ -68,37 +66,16 @@ export function Counsellors({ team, helplines }: { team: { count: number; topics
           )}
 
           <div className="mt-8 grid gap-5 sm:grid-cols-2">
-            <CtaLink id="find-counsellor" href="/signup" icon="search" hint="Booking needs a free account, so your sessions, receipts and action plans stay in one place.">
+            <CtaLink id="find-counsellor" href={AUTH.signup} icon="search" hint="Booking needs a free account, so your sessions, receipts and action plans stay in one place.">
               Find a counsellor
             </CtaLink>
-            <CtaLink id="apply-counsellor" href="/signup?role=counsellor" variant="secondary" hint="For financial professionals. Add your credentials; an admin checks them before your profile goes live.">
+            <CtaLink id="apply-counsellor" href={AUTH.counsellor} variant="secondary" hint="For financial professionals. Add your credentials; an admin checks them before your profile goes live.">
               Apply as a counsellor
             </CtaLink>
           </div>
         </div>
       </div>
 
-      {helplines.length > 0 && (
-        <div className="mt-16 rounded-[32px] bg-red-bg/60 p-6 sm:p-8 lg:flex lg:items-start lg:justify-between lg:gap-12">
-          <div className="max-w-md">
-            <p className="flex items-center gap-2.5 text-lg font-semibold"><Icon name="heart-pulse" size={22} className="text-red" />In a crisis right now?</p>
-            <p className="mt-2 text-sm leading-6 text-nav">
-              These numbers work without an account. After you sign up, Emergency Help also has ready-made letters to your bank
-              and books the right counsellor for the problem.
-            </p>
-          </div>
-          <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:mt-0 lg:max-w-[600px]">
-            {helplines.map((h) => (
-              <li key={h.id}>
-                <a href={`tel:${h.phone}`} aria-describedby={`helpline-${h.id}`} className="inline-flex h-12 items-center gap-2.5 rounded-[14px] bg-white px-5 text-[15px] font-semibold text-primary transition-colors hover:bg-red hover:text-white">
-                  <Icon name="phone" size={17} />Call {h.title}
-                </a>
-                <p id={`helpline-${h.id}`} className="mt-2 text-[13px] leading-5 text-nav">{h.action}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

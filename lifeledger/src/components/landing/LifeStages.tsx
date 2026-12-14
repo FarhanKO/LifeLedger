@@ -1,5 +1,6 @@
 // "Built around your stage of life": four photo cards, one per life stage the onboarding assessment knows.
 // Each says, in one line, what LifeLedger does differently for that stage. Phones swipe sideways; wider screens show a grid.
+// Hovering a card lifts it a little and slowly zooms its photo.
 import Image, { type StaticImageData } from "next/image";
 import family from "@/assets/landing/stage-family.jpg";
 import freelancer from "@/assets/landing/stage-freelancer.jpg";
@@ -57,9 +58,9 @@ export function LifeStages() {
       <ul className="-mx-5 mt-12 flex snap-x snap-mandatory scroll-px-5 gap-4 [scrollbar-width:none] overflow-x-auto px-5 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 lg:gap-5">
         {STAGES.map((s) => (
           <li key={s.title} className="w-[80%] shrink-0 snap-start sm:w-auto">
-            <article className="relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-[28px] bg-ink text-white">
-              <Image src={s.image} alt={s.alt} fill placeholder="blur" sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 80vw" className="object-cover" />
-              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#14161f]/90 via-[#14161f]/35 to-transparent" />
+            <article className="group relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-[28px] bg-ink text-white transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:scale-[1.02] hover:shadow-[0_32px_60px_-28px_rgba(20,22,31,0.55)]">
+              <Image src={s.image} alt={s.alt} fill placeholder="blur" sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 80vw" className="object-cover transition-transform duration-[1200ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.08]" />
+              <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#14161f]/90 via-[#14161f]/35 to-transparent transition-opacity duration-500 group-hover:opacity-90" />
               <span className="absolute left-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-ink backdrop-blur"><Icon name={s.icon} size={18} /></span>
               <div className="relative p-5">
                 <h3 className="text-lg font-semibold leading-snug">{s.title}</h3>

@@ -1,5 +1,5 @@
 "use client";
-// Sign-up form (common workflow), a short multi-step form. Step 1: account. Step 2 (counsellors only):
+// Sign-up form (common workflow), shown in the homepage pop-up (AuthPopup). A short multi-step form. Step 1: account. Step 2 (counsellors only):
 // credentials and service details — the application waits for an admin to verify it.
 // Calls POST /api/auth/register, which logs the new account in and says where to go next.
 import Link from "next/link";
@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
 import { LANGUAGES, SPECIALIZATIONS } from "@/components/counsellors/types";
-import { ctaClass } from "@/components/landing/Explained";
+import { AUTH, ctaClass } from "@/components/landing/Explained";
 import { GoogleButton, OrDivider } from "@/components/landing/GoogleButton";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
@@ -66,7 +66,7 @@ export function SignupForm({ initialRole, google }: { initialRole: Role; google:
     <form onSubmit={next} className="space-y-5">
       <div>
         <p className="text-sm font-medium text-secondary">Step {step} of {counsellor ? 2 : 1}</p>
-        <h1 className="mt-1 text-[32px] font-bold leading-tight tracking-[-0.025em]">{step === 1 ? "Create your account" : "Your counsellor application"}</h1>
+        <h1 id="auth-title" className="mt-1 text-[28px] font-bold leading-tight tracking-[-0.025em]">{step === 1 ? "Create your account" : "Your counsellor application"}</h1>
         <p className="mt-2 text-[15px] leading-6 text-nav">
           {step === 1 ? "Free to start. We never ask for bank passwords or PINs." : "An admin checks your credentials before you are listed for users to book."}
         </p>
@@ -146,7 +146,7 @@ export function SignupForm({ initialRole, google }: { initialRole: Role; google:
       </div>
 
       <p className="text-sm text-nav">
-        Already have an account? <Link href="/login" className="font-semibold text-blue hover:underline">Log in</Link>
+        Already have an account? <Link href={AUTH.login} scroll={false} className="font-semibold text-blue hover:underline">Log in</Link>
         <span className="text-secondary"> to open your dashboard.</span>
       </p>
     </form>
