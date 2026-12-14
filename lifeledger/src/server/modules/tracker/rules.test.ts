@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatBDT, toPaisa } from "@/server/core/money";
-import { balanceEffect, dedupeKey, firstRunOn, mapCsv, merchantKey, monthSplit, nextRuleStatus, parseCsv, suggestCategory } from "./rules";
+import {
+  balanceEffect, firstRunOn, keyWords, mapCsv, merchantKey, monthSplit, namedWallet, nextRuleStatus, parseCsv, planStatement,
+  sharedWord, statementKeys, suggestCategory, type LedgerEntry, type StatementLine,
+} from "./rules";
 
 describe("money", () => {
   it("formats with lakh grouping", () => {
@@ -74,9 +77,118 @@ describe("CSV import", () => {
     expect(out.errors).toEqual([{ line: 4, message: "Bad date" }]);
   });
 
-  it("flags duplicates by day + amount + merchant", () => {
-    expect(dedupeKey("2026-11-09", 18600n, "Pathao")).toBe(dedupeKey("2026-11-09", 18600n, "PATHAO ride"));
-    expect(dedupeKey("2026-11-09", 18600n, "Pathao")).not.toBe(dedupeKey("2026-11-10", 18600n, "Pathao"));
+  it("reads a bKash statement: TrxID, date with time, direction from the transaction type", () => {
+    const csv = [
+      "Date,TrxID,Type,Details,Amount",
+      "09/11/2026 10:00,BKK9W7Z4GC,Payment,Pathao,186",
+      "03/11/2026 21:40,BKC3P9S6ZV,Add Money,From DBBL Bank,3000",
+      "07/11/2026 11:20,BKH7U5X2EA,Cash Out,Agent 01922-XXXXXX,1500",
+    ].join("\n");
+    const out = mapCsv(csv, { date: "Date", description: "Details", amount: "Amount", type: "Type", ref: "TrxID" }, (v) => toPaisa(v));
+    expect(out.rows.map((r) => [r.day, r.type, r.description, r.ref])).toEqual([
+      ["2026-11-09", "EXPENSE", "Payment · Pathao", "BKK9W7Z4GC"],
+      ["2026-11-03", "INCOME", "Add Money · From DBBL Bank", "BKC3P9S6ZV"],
+      ["2026-11-07", "EXPENSE", "Cash Out · Agent 01922-XXXXXX", "BKH7U5X2EA"],
+    ]);
+  });
+});
+
+describe("CSV import: duplicate detection", () => {
+  const DBBL = "w-dbbl", BKASH = "w-bkash", CASH = "w-cash";
+  const wallets = [{ id: BKASH, name: "bKash" }, { id: CASH, name: "Cash" }, { id: DBBL, name: "DBBL Bank" }];
+  const others = (id: string) => wallets.filter((w) => w.id !== id);
+  let n = 0;
+  const line = (day: string, description: string, taka: number, categoryName = "Other", ref?: string): StatementLine => {
+    const type = taka < 0 ? "EXPENSE" : "INCOME";
+    const amount = toPaisa(Math.abs(taka));
+    return { line: ++n + 1, day, description, type, amount, categoryName, key: statementKeys([{ day, type, amount, description, ref }])[0] };
+  };
+  const entry = (walletId: string, day: string, description: string, taka: number, more: Partial<LedgerEntry> = {}): LedgerEntry => ({
+    id: `e${++n}`, kind: "entry", walletId, day, description, type: taka < 0 ? "EXPENSE" : "INCOME", amount: toPaisa(Math.abs(taka)),
+    categoryName: "Other", tied: false, locked: false, ...more,
+  });
+  const plan = (walletId: string, lines: StatementLine[], entries: LedgerEntry[], savedKeys = new Set<string>()) =>
+    planStatement(walletId, lines, { savedKeys, entries, otherWallets: others(walletId) });
+
+  it("ignores the words banks and bKash add around a merchant", () => {
+    expect(keyWords("POS PURCHASE SHWAPNO GULSHAN-1")).toEqual(["shwapno", "gulshan"]);
+    expect(merchantKey("Pay Bill · Link3 Internet")).toBe("link3");
+    expect(sharedWord("Shwapno", "POS PURCHASE SHWAPNO GULSHAN")).toBe("shwapno");
+    expect(sharedWord("Aarong", "POS PURCHASE YELLOW")).toBeNull();
+  });
+
+  it("keys a line by its reference, otherwise numbers identical lines so both survive", () => {
+    const a = { day: "2026-11-09", type: "EXPENSE" as const, amount: 2000n, description: "Rickshaw" };
+    expect(statementKeys([{ ...a, ref: "bk9a 4d6t" }])).toEqual(["ref:BK9A4D6T"]);
+    expect(statementKeys([a, a])).toEqual(["2026-11-09|EXPENSE|2000|rickshaw#1", "2026-11-09|EXPENSE|2000|rickshaw#2"]);
+  });
+
+  it("skips lines imported before, and a TrxID repeated in the same file", () => {
+    const first = line("2026-11-09", "Payment · Pathao", -186, "Transport", "BKK9W7Z4GC");
+    const again = { ...line("2026-11-09", "Payment · Pathao", -186, "Transport", "BKK9W7Z4GC"), key: first.key };
+    const out = plan(BKASH, [first, again], []);
+    expect(out.get(again.line)).toMatchObject({ status: "DUPLICATE" });
+    expect(plan(BKASH, [first], [], new Set([first.key])).get(first.line)).toMatchObject({ status: "DUPLICATE" });
+  });
+
+  it("matches an entry the user typed in, even when the bank posts it a day later", () => {
+    const upwork = entry(DBBL, "2026-11-08", "Upwork payout", 24600);
+    const l = line("2026-11-09", "BEFTN CREDIT UPWORK GLOBAL", 24600);
+    expect(plan(DBBL, [l], [upwork]).get(l.line)).toMatchObject({ status: "MATCH", entry: { id: upwork.id }, reason: 'Same amount, 1 day apart, both say "upwork"' });
+  });
+
+  it("matches by category when the descriptions differ (\"Groceries\" typed, \"CHALDAL\" on the statement)", () => {
+    const typed = entry(DBBL, "2026-11-07", "Weekly groceries", -980, { categoryName: "Groceries" });
+    const l = line("2026-11-08", "POS PURCHASE CHALDAL.COM", -980, "Groceries");
+    expect(plan(DBBL, [l], [typed]).get(l.line)).toMatchObject({ status: "MATCH", reason: "Same amount, 1 day apart, both Groceries" });
+  });
+
+  it("finds an entry saved in the wrong wallet only with real evidence, not just the amount", () => {
+    const inCash = entry(CASH, "2026-11-09", "Shwapno", -1420);
+    const l = line("2026-11-09", "POS PURCHASE SHWAPNO GULSHAN", -1420);
+    expect(plan(DBBL, [l], [inCash]).get(l.line)).toMatchObject({ status: "MATCH", entry: { walletId: CASH } });
+    const unrelated = entry(CASH, "2026-11-09", "Lunch", -1420);
+    expect(plan(DBBL, [l], [unrelated]).get(l.line)).toEqual({ status: "NEW" });
+  });
+
+  it("does not match different amounts, far dates, or entries already tied to a statement", () => {
+    const l = line("2026-11-09", "Payment · Pathao", -186);
+    expect(plan(BKASH, [l], [entry(BKASH, "2026-11-09", "Pathao", -214)]).get(l.line)).toEqual({ status: "NEW" });
+    expect(plan(BKASH, [l], [entry(BKASH, "2026-11-01", "Pathao", -186)]).get(l.line)).toEqual({ status: "NEW" });
+    expect(plan(BKASH, [l], [entry(BKASH, "2026-11-09", "Pathao", -186, { tied: true })]).get(l.line)).toEqual({ status: "NEW" });
+  });
+
+  it("pairs each entry with one line only: two identical fares, one typed in → one match, one new", () => {
+    const typed = entry(BKASH, "2026-11-09", "Pathao", -186);
+    const [a, b] = [line("2026-11-09", "Payment · Pathao", -186), line("2026-11-09", "Payment · Pathao", -186)];
+    [a.key, b.key] = statementKeys([a, b]); // keyed together, as the service does with a whole file: #1 and #2
+    const out = plan(BKASH, [a, b], [typed]);
+    expect([out.get(a.line)?.status, out.get(b.line)?.status]).toEqual(["MATCH", "NEW"]);
+  });
+
+  it("names the other wallet in a transfer line", () => {
+    expect(namedWallet("Add Money · From DBBL Bank", others(BKASH))?.id).toBe(DBBL);
+    expect(namedWallet("ATM CASH WITHDRAWAL BANANI", others(DBBL))?.id).toBe(CASH);
+    expect(namedWallet("Cashback · Pathao offer", others(BKASH))).toBeNull();
+  });
+
+  it("bank → bKash Add Money is a transfer, not spending + income", () => {
+    const l = line("2026-11-03", "NPSB BKASH ADD MONEY 017XXXXX458", -3000);
+    expect(plan(DBBL, [l], []).get(l.line)).toMatchObject({ status: "TRANSFER", otherWalletId: BKASH, mirror: null });
+  });
+
+  it("turns the other side, already imported as an expense, into half of the transfer", () => {
+    const bankSide = entry(DBBL, "2026-11-03", "NPSB BKASH ADD MONEY 017XXXXX458", -3000, { tied: true });
+    const l = line("2026-11-03", "Add Money · From DBBL Bank", 3000);
+    expect(plan(BKASH, [l], [bankSide]).get(l.line)).toMatchObject({ status: "TRANSFER", otherWalletId: DBBL, mirror: { id: bankSide.id } });
+    // …but never one that a bill, debt or goal payment uses.
+    expect(plan(BKASH, [l], [{ ...bankSide, locked: true }]).get(l.line)).toMatchObject({ status: "TRANSFER", mirror: null });
+  });
+
+  it("a transfer already recorded in the app matches the line on the other statement", () => {
+    const recorded = entry(BKASH, "2026-11-03", "Transfer DBBL Bank → bKash", 3000, { kind: "transfer", locked: true });
+    const l = line("2026-11-03", "Add Money · From DBBL Bank", 3000);
+    expect(plan(BKASH, [l], [recorded]).get(l.line)).toMatchObject({ status: "MATCH", entry: { kind: "transfer" } });
   });
 });
 

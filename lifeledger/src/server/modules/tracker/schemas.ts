@@ -71,9 +71,12 @@ export const importCsvSchema = z.object({
     date: z.string().min(1),
     description: z.string().min(1),
     amount: z.string().min(1),
-    type: z.string().optional(),
+    type: z.string().optional(), // e.g. "Dr/Cr" or bKash's "Send Money" / "Cash Out"
+    ref: z.string().optional(), // bank reference number or bKash/Nagad TrxID
   }),
   dryRun: z.boolean().default(false), // true = preview only, nothing saved
+  // Lines flagged as already recorded or as a transfer that the user still wants imported as new entries.
+  importAnyway: z.array(z.number().int().positive()).max(1000).default([]),
 });
 
 export const monthQuerySchema = z.object({

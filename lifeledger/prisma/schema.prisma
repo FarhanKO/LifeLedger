@@ -190,7 +190,9 @@ model Transaction {
   source          TxSource     @default(MANUAL)
   autoCategorized Boolean      @default(false)
   recurring       Boolean      @default(false)
-  dedupeKey       String // day|amount|merchant, used to spot CSV duplicates
+  // The bank/bKash/Nagad statement line this entry is tied to: "ref:<reference or TrxID>", or date|type|amount|text#n
+  // when the statement has no reference. Set on import and when an entry the user typed in is matched to a line.
+  statementRef    String?
   importBatchId   String?
   importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   billPayment     BillPayment?
@@ -201,7 +203,7 @@ model Transaction {
   updatedAt       DateTime     @updatedAt
 
   @@index([userId, occurredAt])
-  @@index([userId, dedupeKey])
+  @@unique([walletId, statementRef]) // one statement line → at most one entry per wallet
 }
 
 // Learned categorisation rule: merchant keyword -> category.
@@ -246,7 +248,9 @@ model ImportBatch {
   fileName   String
   totalRows  Int
   imported   Int
-  duplicates Int
+  duplicates Int // lines imported before (skipped)
+  matched    Int      @default(0) // lines tied to entries the user had already recorded
+  transfers  Int      @default(0) // lines recorded as a transfer between the user's own wallets
   createdAt  DateTime @default(now())
 
   transactions Transaction[]

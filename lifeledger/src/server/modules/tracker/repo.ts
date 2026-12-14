@@ -51,11 +51,35 @@ export const findMonthRows = (userId: string, from: Date, to: Date) =>
     select: { type: true, bucket: true, amount: true },
   });
 
-/** Which of these duplicate-keys already exist for the user (CSV duplicate detection). */
-export async function findExistingKeys(userId: string, keys: string[]): Promise<Set<string>> {
-  const rows = await prisma.transaction.findMany({ where: { userId, dedupeKey: { in: keys } }, select: { dedupeKey: true } });
-  return new Set(rows.map((r) => r.dedupeKey));
+// ── CSV import: what a statement could repeat ──
+
+/** Which of these statement lines are already tied to an entry in this wallet. */
+export async function findStatementRefs(walletId: string, keys: string[]): Promise<Set<string>> {
+  const rows = await prisma.transaction.findMany({ where: { walletId, statementRef: { in: keys } }, select: { statementRef: true } });
+  return new Set(rows.map((r) => r.statementRef ?? ""));
 }
+
+/** The user's entries in a time window with one of the statement's amounts, and whether a bill/debt/IOU/goal payment uses them. */
+export const findEntriesBetween = (userId: string, from: Date, to: Date, amounts: bigint[]) =>
+  prisma.transaction.findMany({
+    where: { userId, occurredAt: { gte: from, lt: to }, amount: { in: amounts }, wallet: { type: { not: "HOUSEHOLD" } } },
+    include: {
+      category: { select: { name: true } },
+      billPayment: { select: { id: true } },
+      debtPayment: { select: { id: true } },
+      iouPayment: { select: { id: true } },
+      goalContrib: { select: { id: true } },
+    },
+    orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+  });
+
+/** Transfers into or out of one wallet in a time window. */
+export const findTransfersBetween = (userId: string, walletId: string, from: Date, to: Date) =>
+  prisma.walletTransfer.findMany({
+    where: { userId, occurredAt: { gte: from, lt: to }, OR: [{ fromWalletId: walletId }, { toWalletId: walletId }] },
+    include: { fromWallet: { select: { name: true } }, toWallet: { select: { name: true } } },
+    orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+  });
 
 export const findDueRecurring = (asOf: Date) =>
   prisma.recurringRule.findMany({ where: { active: true, nextRunOn: { lte: asOf } }, include: { wallet: true } });

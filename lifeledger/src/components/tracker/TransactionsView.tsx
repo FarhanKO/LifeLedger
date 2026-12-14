@@ -192,6 +192,12 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
                       {t.category.name}
                       {t.autoCategorized && <span className="flex items-center gap-1 text-blue">· <Icon name="sparkles" size={12} /> Auto-categorized</span>}
                       {!t.autoCategorized && t.recurring && <span> · Recurring</span>}
+                      {t.onStatement && t.source !== "IMPORT" && (
+                        // Confirmed by an imported bank/bKash statement. Phones show only the tick, so it isn't cut off.
+                        <span className="flex shrink-0 items-center gap-1 text-green" title="Confirmed by an imported statement">
+                          · <Icon name="check" size={12} /><span className="hidden sm:inline">On statement</span>
+                        </span>
+                      )}
                     </span>
                   </span>
                 </span>

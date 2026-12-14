@@ -4,10 +4,27 @@ import { percent, sumPaisa, type Paisa } from "@/server/core/money";
 
 // ── Smart categorisation ────────────────────────────────────────────
 
-/** The merchant part of a description: "Pathao ride to Banani" → "pathao". */
+/** Lower-case words of a description, punctuation removed: "Chaldal.com order" → ["chaldal", "com", "order"]. */
+function words(description: string): string[] {
+  return description.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+}
+
+/** Words banks and bKash/Nagad print around the merchant's name. They say nothing about who was paid. */
+const STATEMENT_NOISE = new Set([
+  "pos", "purchase", "payment", "pay", "paid", "bill", "trx", "txn", "ref", "atm", "npsb", "beftn", "rtgs", "eftn", "fund",
+  "transfer", "trf", "ft", "si", "to", "from", "via", "by", "for", "at", "the", "of", "and", "debit", "credit", "dr", "cr",
+  "card", "visa", "master", "dhaka", "bd", "ltd", "limited", "online", "merchant", "send", "sent", "received", "money",
+  "cash", "in", "out", "add", "recharge", "withdrawal", "deposit", "standing", "instruction", "chq", "cheque",
+]);
+
+/** The words that identify a merchant: "POS PURCHASE SHWAPNO GULSHAN-1" → ["shwapno", "gulshan"]. Numbers are dropped too. */
+export function keyWords(description: string): string[] {
+  return [...new Set(words(description).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !STATEMENT_NOISE.has(w)))];
+}
+
+/** The merchant part of a description, its first meaningful word: "Pathao ride to Banani" → "pathao", "POS SHWAPNO" → "shwapno". */
 export function merchantKey(description: string): string {
-  const words = description.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim().split(/\s+/);
-  return words[0] ?? "";
+  return keyWords(description)[0] ?? words(description)[0] ?? "";
 }
 
 /** Keywords every user gets on day one. Learned rules (per user) win over these. */
@@ -103,11 +120,6 @@ export function monthSplit(rows: SummaryRow[]) {
 
 // ── CSV import ──────────────────────────────────────────────────────
 
-/** Same day + same amount + same merchant = probably the same transaction. */
-export function dedupeKey(day: string, amount: Paisa, description: string): string {
-  return `${day}|${amount}|${merchantKey(description)}`;
-}
-
 /** Minimal CSV parser: commas, quoted fields ("a, b") and doubled quotes ("") inside quotes. */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -129,26 +141,32 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Accepts 2026-11-09, 09/11/2026 or 09-11-2026 (day first, as on BD bank statements). */
+/** Accepts 2026-11-09, 09/11/2026 or 09-11-2026 (day first, as on BD statements). A time after the date is ignored. */
 export function normaliseDate(text: string): string | null {
-  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (iso) return text;
-  const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  const date = text.trim().split(/[ T]/)[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  const dmy = date.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
   if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
   return null;
 }
 
-export type CsvMapping = { date: string; description: string; amount: string; type?: string };
-export type CsvRow = { line: number; day: string; description: string; amount: Paisa; type: TxType };
+export type CsvMapping = { date: string; description: string; amount: string; type?: string; ref?: string };
+export type CsvRow = { line: number; day: string; description: string; amount: Paisa; type: TxType; ref?: string };
+
+/** Type-column words meaning money went out: bank "Dr"/"Debit", bKash/Nagad "Send Money", "Payment", "Cash Out"… */
+const MONEY_OUT = /^(dr|debit|out|expense|withdrawal)$|send money|payment|pay bill|cash out|recharge|purchase|transfer to/i;
+/** Plain debit/credit markers. Any other type text ("Cash Out", "Add Money") is kept in front of the description. */
+const DR_CR = /^(dr|cr|debit|credit|in|out|expense|income|withdrawal|deposit)$/i;
 
 /**
  * Turns CSV text into rows using the user's column mapping (header name → our field).
- * A negative amount (or a type column saying "debit"/"expense") is an expense.
+ * A negative amount, or a type such as "Debit" or "Send Money", is an expense. The optional reference column
+ * holds the bank's reference number or the bKash/Nagad TrxID.
  */
 export function mapCsv(text: string, mapping: CsvMapping, toPaisa: (v: string) => Paisa) {
   const [header = [], ...body] = parseCsv(text);
   const col = (name?: string) => (name ? header.findIndex((h) => h.toLowerCase() === name.toLowerCase()) : -1);
-  const idx = { date: col(mapping.date), description: col(mapping.description), amount: col(mapping.amount), type: col(mapping.type) };
+  const idx = { date: col(mapping.date), description: col(mapping.description), amount: col(mapping.amount), type: col(mapping.type), ref: col(mapping.ref) };
   const missing = (["date", "description", "amount"] as const).filter((k) => idx[k] < 0).map((k) => mapping[k]);
   if (missing.length) return { header, rows: [] as CsvRow[], errors: [{ line: 1, message: `Column not found: ${missing.join(", ")}` }] };
 
@@ -162,9 +180,187 @@ export function mapCsv(text: string, mapping: CsvMapping, toPaisa: (v: string) =
     try { amount = toPaisa(cells[idx.amount] ?? ""); } catch { errors.push({ line, message: "Bad amount" }); return; }
     if (!day) return errors.push({ line, message: "Bad date" });
     if (!description) return errors.push({ line, message: "Empty description" });
-    const typeText = idx.type >= 0 ? (cells[idx.type] ?? "").toLowerCase() : "";
-    const isExpense = amount < 0n || ["debit", "dr", "expense", "out"].includes(typeText);
-    rows.push({ line, day, description, amount: amount < 0n ? -amount : amount, type: isExpense ? "EXPENSE" : "INCOME" });
+    if (amount === 0n) return errors.push({ line, message: "Zero amount" });
+    const typeText = idx.type >= 0 ? (cells[idx.type] ?? "").trim() : "";
+    const ref = idx.ref >= 0 ? (cells[idx.ref] ?? "").trim() : "";
+    rows.push({
+      line,
+      day,
+      description: typeText && !DR_CR.test(typeText) ? `${typeText} · ${description}` : description,
+      amount: amount < 0n ? -amount : amount,
+      type: amount < 0n || MONEY_OUT.test(typeText) ? "EXPENSE" : "INCOME",
+      ref: ref || undefined,
+    });
   });
   return { header, rows, errors };
+}
+
+// ── CSV import: duplicate and transfer detection ────────────────────
+// A statement line can be (1) a line imported before, (2) something the user already recorded by hand,
+// through a bill, a recurring entry or a transfer, (3) money moved between the user's own wallets, or (4) new.
+
+/**
+ * The identity of each statement line, saved on the transaction it becomes (or is matched to), so importing the
+ * same or an overlapping statement again finds it at once. A bank reference or bKash/Nagad TrxID is unique, so it
+ * wins. Without one: date + type + amount + text, numbered so two genuinely identical lines (two ৳20 rickshaw
+ * fares on one day) stay two lines.
+ */
+export function statementKeys(rows: { day: string; type: TxType; amount: Paisa; description: string; ref?: string }[]): string[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    if (r.ref) return `ref:${r.ref.toUpperCase().replace(/\s+/g, "")}`;
+    const base = `${r.day}|${r.type}|${r.amount}|${words(r.description).join(" ")}`;
+    seen.set(base, (seen.get(base) ?? 0) + 1);
+    return `${base}#${seen.get(base)}`;
+  });
+}
+
+/** A merchant word two descriptions share ("Shwapno" and "POS PURCHASE SHWAPNO GULSHAN" → "shwapno"), or null. */
+export function sharedWord(a: string, b: string): string | null {
+  const inB = new Set(keyWords(b));
+  return keyWords(a).find((w) => inB.has(w)) ?? null;
+}
+
+/** Whole days between two "YYYY-MM-DD" dates. */
+export function daysApart(a: string, b: string): number {
+  return Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000);
+}
+
+/** Banks post card payments and transfers a day or two late, so an entry and its statement line may be this far apart. */
+export const MATCH_DAYS = 3;
+
+/** "Other" says nothing about what was bought, so it never counts as evidence. */
+const GENERIC_CATEGORIES = ["Other", "Other income"];
+
+export type StatementLine = { line: number; key: string; day: string; type: TxType; amount: Paisa; description: string; categoryName: string };
+
+/** Something already in the ledger that a statement line might repeat. */
+export type LedgerEntry = {
+  id: string;
+  kind: "entry" | "transfer"; // a transaction, or a transfer between two of the user's wallets
+  walletId: string;
+  day: string;
+  type: TxType; // for a transfer: as seen from the statement's wallet (money in or out)
+  amount: Paisa;
+  description: string;
+  categoryName: string;
+  tied: boolean; // already matched to a statement line
+  locked: boolean; // part of a bill, debt, IOU or goal payment, so never deleted to make a transfer
+};
+
+export type OwnWallet = { id: string; name: string };
+
+export type LinePlan =
+  | { status: "NEW" }
+  | { status: "DUPLICATE"; reason: string }
+  | { status: "MATCH"; reason: string; entry: LedgerEntry }
+  | { status: "TRANSFER"; reason: string; otherWalletId: string; mirror: LedgerEntry | null };
+
+/**
+ * Pairs statement lines with entries the user already recorded. A pair needs the same direction, the exact amount,
+ * dates at most MATCH_DAYS apart and some sign that it is the same thing: a shared merchant word, the same category,
+ * or (only in the same wallet) the same day. Each entry pairs with one line at most; the strongest pairs go first.
+ */
+export function matchEntries(walletId: string, lines: StatementLine[], entries: LedgerEntry[]) {
+  const pairs: { line: number; entry: LedgerEntry; score: number; reason: string }[] = [];
+  for (const line of lines) {
+    for (const entry of entries) {
+      if (entry.tied || entry.type !== line.type || entry.amount !== line.amount) continue;
+      const gap = daysApart(entry.day, line.day);
+      if (gap > MATCH_DAYS) continue;
+      const word = sharedWord(entry.description, line.description);
+      const sameCategory = entry.categoryName === line.categoryName && !GENERIC_CATEGORIES.includes(line.categoryName);
+      const elsewhere = entry.walletId !== walletId; // saved in another wallet (e.g. Cash instead of the card)
+      if (!word && !sameCategory && (gap > 0 || elsewhere)) continue; // the amount alone is not enough
+      const evidence = word ? `both say "${word}"` : sameCategory ? `both ${line.categoryName}` : null;
+      const when = gap === 0 ? "same day" : `${gap} day${gap > 1 ? "s" : ""} apart`;
+      pairs.push({
+        line: line.line,
+        entry,
+        score: (word ? 4 : 0) + (sameCategory ? 2 : 0) - gap - (elsewhere ? 1 : 0),
+        reason: ["Same amount", when, evidence].filter(Boolean).join(", "),
+      });
+    }
+  }
+  pairs.sort((a, b) => b.score - a.score);
+  const matched = new Map<number, { entry: LedgerEntry; reason: string }>();
+  const used = new Set<string>();
+  for (const p of pairs) {
+    if (matched.has(p.line) || used.has(p.entry.id)) continue;
+    matched.set(p.line, { entry: p.entry, reason: p.reason });
+    used.add(p.entry.id);
+  }
+  return matched;
+}
+
+/** Statement words for moving money between your own accounts: bKash "Add Money", "Cash Out", bank "Fund Transfer", ATM. */
+const TRANSFER_WORDS = /add money|cash in|cash out|transfer|atm|withdraw|deposit/i;
+
+/** Words in a wallet's name too general to identify it ("DBBL Bank" is found by "dbbl", not "bank"). */
+const GENERIC_WALLET_WORDS = ["bank", "wallet", "account", "mobile", "card"];
+
+/** The user's wallet a description names: "Add Money · From DBBL Bank" → DBBL Bank; "ATM CASH WITHDRAWAL" → Cash. */
+export function namedWallet(description: string, wallets: OwnWallet[]): OwnWallet | null {
+  const said = new Set(words(description));
+  return wallets.find((w) => words(w.name).some((n) => !GENERIC_WALLET_WORDS.includes(n) && said.has(n))) ?? null;
+}
+
+/**
+ * Money moved between two of the user's wallets (bank → bKash "Add Money", bKash "Cash Out", an ATM withdrawal)
+ * appears on both statements. Imported as an expense and an income it would inflate both, so it becomes one
+ * transfer. The other side is an entry already in another wallet (opposite direction, same amount, close date),
+ * or, if that isn't there yet, the wallet the description names.
+ */
+export function findTransfer(walletId: string, line: StatementLine, otherWallets: OwnWallet[], entries: LedgerEntry[], taken: Set<string>) {
+  const named = namedWallet(line.description, otherWallets);
+  const hinted = named !== null || TRANSFER_WORDS.test(line.description);
+  const mirror = entries
+    .filter((e) =>
+      e.kind === "entry" && !e.locked && !taken.has(e.id) && e.walletId !== walletId && otherWallets.some((w) => w.id === e.walletId) &&
+      e.type !== line.type && e.amount === line.amount && daysApart(e.day, line.day) <= MATCH_DAYS &&
+      (!named || e.walletId === named.id) && (hinted || TRANSFER_WORDS.test(e.description)))
+    .sort((a, b) => daysApart(a.day, line.day) - daysApart(b.day, line.day))[0];
+  if (mirror) {
+    const name = otherWallets.find((w) => w.id === mirror.walletId)!.name;
+    return { otherWalletId: mirror.walletId, mirror, reason: `The other side is "${mirror.description}" in ${name}` };
+  }
+  if (named) return { otherWalletId: named.id, mirror: null, reason: `Mentions your ${named.name} wallet` };
+  return null;
+}
+
+/**
+ * Decides what every line of a statement is, in order of certainty:
+ * DUPLICATE (imported before) → MATCH (already recorded by the user) → TRANSFER (between own wallets) → NEW.
+ */
+export function planStatement(
+  walletId: string,
+  lines: StatementLine[],
+  ledger: { savedKeys: Set<string>; entries: LedgerEntry[]; otherWallets: OwnWallet[] },
+): Map<number, LinePlan> {
+  const plans = new Map<number, LinePlan>();
+
+  // 1. Certain duplicates: the same line was imported before, or the same reference appears twice in this file.
+  const inFile = new Set<string>();
+  const rest: StatementLine[] = [];
+  for (const line of lines) {
+    if (ledger.savedKeys.has(line.key)) plans.set(line.line, { status: "DUPLICATE", reason: "Already imported from an earlier statement" });
+    else if (inFile.has(line.key)) plans.set(line.line, { status: "DUPLICATE", reason: "The same reference appears twice in this file" });
+    else { inFile.add(line.key); rest.push(line); }
+  }
+
+  // 2. Lines the user already recorded: by hand, through a bill or recurring entry, or as a transfer.
+  const taken = new Set<string>();
+  for (const [lineNo, match] of matchEntries(walletId, rest, ledger.entries)) {
+    plans.set(lineNo, { status: "MATCH", ...match });
+    taken.add(match.entry.id);
+  }
+
+  // 3. Money moved between the user's own wallets. 4. Everything else is new.
+  for (const line of rest) {
+    if (plans.has(line.line)) continue;
+    const transfer = findTransfer(walletId, line, ledger.otherWallets, ledger.entries, taken);
+    if (transfer?.mirror) taken.add(transfer.mirror.id);
+    plans.set(line.line, transfer ? { status: "TRANSFER", ...transfer } : { status: "NEW" });
+  }
+  return plans;
 }

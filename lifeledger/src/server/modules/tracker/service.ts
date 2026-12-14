@@ -1,6 +1,6 @@
 // Tracker service: the only public door into the tracker module. Route handlers, pages and
 // other modules (bills, debt, goals, household) record money through recordTransaction().
-import type { Bucket, Category, TxType, Wallet } from "@/generated/prisma/client";
+import type { Bucket, Category, TxSource, TxType, Wallet } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, sumPaisa, toPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addDays, addMonths, dhakaDay, dhakaNoon, dhakaStart, fmtDay, fmtMonth, monthKey, monthRange, parseYmd, today, ymd } from "@/server/core/time";
@@ -8,7 +8,8 @@ import { prisma, type Db } from "@/server/infra/db";
 import { emit } from "@/server/infra/events";
 import * as repo from "./repo";
 import type { TxWithRelations } from "./repo";
-import { balanceEffect, dedupeKey, defaultMethod, firstRunOn, mapCsv, merchantKey, monthSplit, nextRuleStatus, suggestCategory } from "./rules";
+import { balanceEffect, defaultMethod, firstRunOn, mapCsv, MATCH_DAYS, merchantKey, monthSplit, nextRuleStatus, planStatement, statementKeys, suggestCategory } from "./rules";
+import type { LedgerEntry, LinePlan } from "./rules";
 import type { CreateTransactionInput, ImportCsvInput, ListTransactionsQuery, UpdateTransactionInput } from "./schemas";
 
 export const BUCKET_LABEL: Record<Bucket, string> = {
@@ -49,6 +50,7 @@ export function toTransactionDto(tx: TxWithRelations) {
     source: tx.source,
     autoCategorized: tx.autoCategorized,
     recurring: tx.recurring,
+    onStatement: tx.statementRef !== null, // confirmed by an imported bank/bKash statement
     billId: tx.billPayment?.billId ?? null,
   };
 }
@@ -210,7 +212,6 @@ export async function recordTransaction(userId: string, input: CreateTransaction
         source: opts.source ?? "MANUAL",
         autoCategorized: auto,
         recurring: opts.recurring ?? Boolean(input.repeatMonthly),
-        dedupeKey: dedupeKey(ymd(day), input.amount, input.description),
       },
       include: repo.txInclude,
     });
@@ -298,7 +299,7 @@ export async function updateTransaction(userId: string, id: string, patch: Updat
         occurredAt: patch.date ? dhakaNoon(day) : old.occurredAt,
         categoryId: category?.id ?? old.categoryId,
         autoCategorized: categoryChanged ? false : old.autoCategorized,
-        dedupeKey: dedupeKey(ymd(day), amount, description),
+        statementRef: walletId !== old.walletId ? null : undefined, // a statement line belongs to one wallet
       },
       include: repo.txInclude,
     });
@@ -323,60 +324,152 @@ export async function deleteTransaction(userId: string, id: string) {
 
 // ── CSV import ──
 
+/** Where an entry the statement matched came from, in words for the preview. */
+const ORIGIN: Record<TxSource, string> = { MANUAL: "added by you", BILL: "bill payment", RECURRING: "recurring entry", IMPORT: "imported earlier" };
+
+/**
+ * Imports a bank or bKash/Nagad statement. Every line is checked against the ledger first (rules.planStatement):
+ * lines imported before are skipped, lines the user already recorded are tied to that entry instead of being
+ * added again, and money moved between the user's own wallets becomes a transfer instead of spending + income.
+ * Send dryRun: true first to preview; lines listed in importAnyway are imported as new entries regardless.
+ */
 export async function importCsv(userId: string, input: ImportCsvInput) {
   const wallet = await repo.findWallet(userId, input.walletId);
   if (!wallet) throw notFound("Wallet");
   const { header, rows, errors } = mapCsv(input.csv, input.mapping, (v) => toPaisa(v));
   if (rows.length === 0) throw new ApiError(400, "No rows could be read from the CSV", { header, errors });
 
-  // Duplicate detection: against what is already saved, and inside the file itself.
-  const keys = rows.map((r) => dedupeKey(r.day, r.amount, r.description));
-  const existing = await repo.findExistingKeys(userId, keys);
-  const seen = new Set<string>();
-  const fresh: (typeof rows[number] & { key: string })[] = [];
-  const duplicates: { line: number; description: string }[] = [];
-  rows.forEach((row, i) => {
-    if (existing.has(keys[i]) || seen.has(keys[i])) duplicates.push({ line: row.line, description: row.description });
-    else { seen.add(keys[i]); fresh.push({ ...row, key: keys[i] }); }
-  });
-
-  // Categorise every new row with the same learned rules as manual entries.
+  // Categorise every line with the same learned rules as manual entries.
   const rules = (await repo.findRules(userId)).map((r) => ({ keyword: r.keyword, categoryName: r.category.name, status: r.status }));
   const categories = new Map((await repo.findCategories()).map((c) => [c.name, c]));
-  const planned = fresh.map((row) => {
+  const keys = statementKeys(rows);
+  const lines = rows.map((row, i) => {
     const hit = suggestCategory(row.description, rules);
-    const cat = hit && categories.get(hit.categoryName)?.kind === row.type ? categories.get(hit.categoryName)! : categories.get(row.type === "INCOME" ? "Other income" : "Other")!;
-    return { ...row, category: cat, auto: Boolean(hit && cat.name === hit.categoryName) };
+    const suggested = hit ? categories.get(hit.categoryName) : undefined;
+    const category = suggested?.kind === row.type ? suggested : categories.get(row.type === "INCOME" ? "Other income" : "Other")!;
+    return { ...row, key: keys[i], category, categoryName: category.name, auto: category === suggested };
   });
 
+  // Everything already in the ledger around the statement's dates that a line could repeat.
+  const days = rows.map((r) => r.day).sort();
+  const from = dhakaStart(addDays(parseYmd(days[0]), -MATCH_DAYS));
+  const to = dhakaStart(addDays(parseYmd(days[days.length - 1]), MATCH_DAYS + 1));
+  const [savedKeys, txs, transfers, wallets] = await Promise.all([
+    repo.findStatementRefs(wallet.id, keys),
+    repo.findEntriesBetween(userId, from, to, [...new Set(rows.map((r) => r.amount))]),
+    repo.findTransfersBetween(userId, wallet.id, from, to),
+    repo.findWallets(userId),
+  ]);
+  const entries: LedgerEntry[] = [
+    ...txs.map((tx) => ({
+      id: tx.id, kind: "entry" as const, walletId: tx.walletId, day: ymd(dhakaDay(tx.occurredAt)), type: tx.type, amount: tx.amount,
+      description: tx.description, categoryName: tx.category.name, tied: tx.statementRef !== null,
+      locked: Boolean(tx.billPayment || tx.debtPayment || tx.iouPayment || tx.goalContrib),
+    })),
+    // A transfer seen from this wallet: money in if it arrived here, money out if it left.
+    ...transfers.map((t) => ({
+      id: t.id, kind: "transfer" as const, walletId: wallet.id, day: ymd(dhakaDay(t.occurredAt)),
+      type: (t.toWalletId === wallet.id ? "INCOME" : "EXPENSE") as TxType, amount: t.amount,
+      description: `Transfer ${t.fromWallet.name} → ${t.toWallet.name}`, categoryName: "Transfer", tied: false, locked: true,
+    })),
+  ];
+  const otherWallets = wallets.filter((w) => w.id !== wallet.id);
+  const plans = planStatement(wallet.id, lines, { savedKeys, entries, otherWallets });
+
+  // What happens to each line. Flagged lines are not added as new entries unless the user ticked "import anyway".
+  const anyway = new Set(input.importAnyway);
+  const planned = lines.map((l) => {
+    const plan = plans.get(l.line)!;
+    const action =
+      plan.status === "DUPLICATE" ? "skip"
+      : plan.status === "NEW" || anyway.has(l.line) ? "import"
+      : plan.status === "MATCH" ? "link"
+      : "transfer";
+    return { ...l, plan, action };
+  });
+
+  const walletName = (id: string) => wallets.find((w) => w.id === id)?.name ?? "";
+  const txById = new Map(txs.map((t) => [t.id, t]));
+  const signed = (type: TxType, amount: Paisa) => formatBDT(type === "INCOME" ? amount : -amount, { sign: true });
+  const count = (status: LinePlan["status"]) => planned.filter((p) => p.plan.status === status).length;
   const summary = {
     header,
-    totalRows: rows.length + errors.length,
-    duplicates,
     errors,
-    preview: planned.slice(0, 20).map((r) => ({
-      line: r.line, date: r.day, description: r.description, type: r.type,
-      amountText: formatBDT(r.type === "INCOME" ? r.amount : -r.amount, { sign: true }), category: r.category.name,
+    totalRows: rows.length + errors.length,
+    counts: { new: count("NEW"), match: count("MATCH"), transfer: count("TRANSFER"), duplicate: count("DUPLICATE") },
+    toImport: planned.filter((p) => p.action === "import").length,
+    lines: planned.slice(0, 300).map(({ plan, ...p }) => ({
+      line: p.line, date: p.day, dateLabel: fmtDay(parseYmd(p.day)), description: p.description, type: p.type,
+      amountText: signed(p.type, p.amount), category: p.categoryName, status: plan.status, reason: "reason" in plan ? plan.reason : null,
+      match: plan.status === "MATCH" ? {
+        dateLabel: fmtDay(parseYmd(plan.entry.day)), description: plan.entry.description, amountText: signed(plan.entry.type, plan.entry.amount),
+        walletName: walletName(plan.entry.walletId), movesHere: plan.entry.walletId !== wallet.id,
+        origin: plan.entry.kind === "transfer" ? "transfer" : ORIGIN[txById.get(plan.entry.id)!.source],
+      } : null,
+      transfer: plan.status === "TRANSFER" ? {
+        from: p.type === "EXPENSE" ? wallet.name : walletName(plan.otherWalletId),
+        to: p.type === "EXPENSE" ? walletName(plan.otherWalletId) : wallet.name,
+        replaces: plan.mirror?.description ?? null,
+      } : null,
     })),
   };
-  if (input.dryRun) return { dryRun: true, toImport: planned.length, ...summary };
+  if (input.dryRun) return { dryRun: true, ...summary };
 
-  const net = sumPaisa(planned.map((r) => balanceEffect(r.type, r.amount)));
+  const toCreate = planned.filter((p) => p.action === "import");
+  const net = sumPaisa(toCreate.map((r) => balanceEffect(r.type, r.amount)));
   const result = await prisma.$transaction(async (db) => {
     const batch = await db.importBatch.create({
-      data: { userId, fileName: input.fileName, totalRows: summary.totalRows, imported: planned.length, duplicates: duplicates.length },
+      data: {
+        userId, fileName: input.fileName, totalRows: summary.totalRows, imported: toCreate.length, duplicates: summary.counts.duplicate,
+        matched: planned.filter((p) => p.action === "link" && p.plan.status === "MATCH" && p.plan.entry.kind === "entry").length,
+        transfers: planned.filter((p) => p.action === "transfer").length,
+      },
     });
     await db.transaction.createMany({
-      data: planned.map((r) => ({
+      data: toCreate.map((r) => ({
         userId, walletId: wallet.id, type: r.type, amount: r.amount, occurredAt: dhakaNoon(parseYmd(r.day)),
         description: r.description, categoryId: r.category.id, bucket: r.type === "INCOME" ? null : (r.category.bucket ?? "DISCRETIONARY"),
-        method: defaultMethod(wallet), source: "IMPORT" as const, autoCategorized: r.auto, dedupeKey: r.key, importBatchId: batch.id,
+        method: defaultMethod(wallet), source: "IMPORT" as const, autoCategorized: r.auto, statementRef: r.key, importBatchId: batch.id,
       })),
     });
-    const w = await db.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: net } } });
-    return { batch, w };
+    await db.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: net } } });
+
+    for (const p of planned) {
+      if (p.action === "link" && p.plan.status === "MATCH" && p.plan.entry.kind === "entry") {
+        // Tie the user's own entry to this line so the next import finds it at once. If it was saved in another
+        // wallet (e.g. Cash instead of the card), the statement shows where the money really went: move it here.
+        const entry = p.plan.entry;
+        const moves = entry.walletId !== wallet.id;
+        if (moves) {
+          const effect = balanceEffect(entry.type, entry.amount);
+          await db.wallet.update({ where: { id: entry.walletId }, data: { balance: { increment: -effect } } });
+          await db.wallet.update({ where: { id: wallet.id }, data: { balance: { increment: effect } } });
+        }
+        await db.transaction.update({
+          where: { id: entry.id },
+          data: { statementRef: p.key, ...(moves && { walletId: wallet.id, method: defaultMethod(wallet) }) },
+        });
+      }
+      if (p.action === "transfer" && p.plan.status === "TRANSFER") {
+        // The other side was already saved as spending or income: undo it, it is half of this transfer.
+        const mirror = p.plan.mirror;
+        if (mirror) {
+          await db.wallet.update({ where: { id: mirror.walletId }, data: { balance: { increment: -balanceEffect(mirror.type, mirror.amount) } } });
+          await db.transaction.delete({ where: { id: mirror.id } });
+        }
+        const out = p.type === "EXPENSE";
+        await transfer(userId, {
+          fromWalletId: out ? wallet.id : p.plan.otherWalletId, toWalletId: out ? p.plan.otherWalletId : wallet.id,
+          amount: p.amount, note: p.description, date: p.day,
+        }, db);
+      }
+    }
+    return { batch, w: await db.wallet.findUniqueOrThrow({ where: { id: wallet.id } }) };
   });
-  return { dryRun: false, batchId: result.batch.id, imported: planned.length, wallet: toWalletDto(result.w), ...summary };
+  return {
+    dryRun: false, batchId: result.batch.id, imported: toCreate.length, linked: result.batch.matched, transfers: result.batch.transfers,
+    wallet: toWalletDto(result.w), ...summary,
+  };
 }
 
 // ── Monthly summary (wallet hero + money buckets) ──

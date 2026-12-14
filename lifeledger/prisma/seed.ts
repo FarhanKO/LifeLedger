@@ -8,7 +8,6 @@ import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import type { Bucket, PayMethod, TxSource } from "../src/generated/prisma/enums";
-import { dedupeKey } from "../src/server/modules/tracker/rules";
 import { newsTopic } from "../src/server/engine/insights/rules";
 import { MOCK_NEWS } from "../src/server/infra/news";
 
@@ -125,7 +124,7 @@ async function main() {
       const at = dhaka(2026, m, d, 12);
       return {
         userId: rafi.id, walletId: w[wallet], type: type ?? "EXPENSE", amount: tk(amount), occurredAt: at, description: desc,
-        categoryId: cat[catName].id, bucket: type ? null : cat[catName].bucket, method, dedupeKey: dedupeKey(at.toISOString().slice(0, 10), tk(amount), desc),
+        categoryId: cat[catName].id, bucket: type ? null : cat[catName].bucket, method,
       };
     }),
   });
@@ -161,7 +160,6 @@ async function main() {
         userId: rafi.id, walletId: w[r.wallet], type: r.type ?? "EXPENSE", amount, occurredAt: r.at, description: r.desc,
         categoryId: category.id, bucket: r.type === "INCOME" ? null : category.bucket, method: r.method,
         source: r.source ?? "MANUAL", autoCategorized: r.auto ?? false, recurring: r.recurring ?? false,
-        dedupeKey: dedupeKey(r.at.toISOString().slice(0, 10), amount, r.desc),
       },
     });
     if (r.key) txIds[r.key] = created.id;
@@ -230,7 +228,7 @@ async function main() {
   const mim = await prisma.user.create({ data: { name: "Mim Rahman", email: "mim@lifeledger.test", passwordHash, role: "USER", lifeStage: "Student · First-time earner" } });
   const mimCash = await prisma.wallet.create({ data: { userId: mim.id, name: "Cash", type: "CASH", label: "In hand", balance: tk(1200) } });
   await prisma.transaction.create({
-    data: { userId: mim.id, walletId: mimCash.id, type: "INCOME", amount: tk(6000), occurredAt: dhaka(2026, 11, 2), description: "Tuition fee from student", categoryId: cat["Other income"].id, method: "CASH", dedupeKey: "mim-1" },
+    data: { userId: mim.id, walletId: mimCash.id, type: "INCOME", amount: tk(6000), occurredAt: dhaka(2026, 11, 2), description: "Tuition fee from student", categoryId: cat["Other income"].id, method: "CASH" },
   });
 
   await seedOtherMembers(rafi.id, counsellorUser.id, mim.id, passwordHash);
@@ -542,7 +540,7 @@ async function seedModule3(userId: string, w: Record<string, string>, cat: Recor
     const row = await prisma.transaction.create({
       data: {
         userId: who, walletId, type, amount, occurredAt: at, description: desc, note, categoryId: category.id, bucket: type === "INCOME" ? null : category.bucket,
-        method, dedupeKey: dedupeKey(at.toISOString().slice(0, 10), amount, desc),
+        method,
       },
     });
     return row.id;
