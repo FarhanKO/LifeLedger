@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPaisa } from "@/server/core/money";
-import { canMove, earnings, feeSplit, newAverage, refundFor, tranIdFor } from "./rules";
+import { callWindow, canMove, earnings, feeSplit, meetUrl, newAverage, refundFor, tranIdFor } from "./rules";
 
 const session = new Date("2026-11-10T13:00:00Z"); // Tue 10 Nov, 7 PM Dhaka
 const hoursBefore = (h: number) => new Date(session.getTime() - h * 3_600_000);
@@ -55,5 +55,36 @@ describe("counsellor earnings", () => {
   });
   it("a counsellor's own cancellation always refunds the user in full", () => {
     expect(refundFor(true, toPaisa(1500), session, hoursBefore(2), true)).toBe(toPaisa(1500));
+  });
+});
+
+describe("call window (only the counsellor starts the call, and only around the session)", () => {
+  const min = (m: number) => new Date(session.getTime() + m * 60_000);
+  it("is closed until 15 minutes before the start", () => {
+    expect(callWindow(session, 45, min(-60))).toBe("early");
+    expect(callWindow(session, 45, min(-16))).toBe("early");
+  });
+  it("is open from 15 minutes before until the session's time is over", () => {
+    expect(callWindow(session, 45, min(-15))).toBe("open");
+    expect(callWindow(session, 45, min(0))).toBe("open");
+    expect(callWindow(session, 45, min(44))).toBe("open");
+  });
+  it("is over once the booked minutes have passed", () => {
+    expect(callWindow(session, 45, min(45))).toBe("ended");
+    expect(callWindow(session, 30, min(31))).toBe("ended");
+  });
+});
+
+describe("Google Meet links", () => {
+  it("turns what people paste into a full https link", () => {
+    expect(meetUrl("meet.google.com/abc-defg-hij")).toBe("https://meet.google.com/abc-defg-hij");
+    expect(meetUrl(" https://meet.google.com/ABC-DEFG-HIJ?authuser=0 ")).toBe("https://meet.google.com/abc-defg-hij");
+  });
+  it("refuses anything that is not a Meet room", () => {
+    expect(meetUrl("https://meet.google.com/new")).toBeNull();
+    expect(meetUrl("https://evil.example/meet.google.com/abc-defg-hij")).toBeNull();
+    expect(meetUrl("https://meet.google.com.evil.example/abc-defg-hij")).toBeNull();
+    expect(meetUrl("")).toBeNull();
+    expect(meetUrl(null)).toBeNull();
   });
 });

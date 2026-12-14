@@ -694,6 +694,8 @@ model Booking {
   events          Json // timeline: [{ step, at, detail }]
   meetLink        String?
   calendarEventId String? // the Google Calendar (or mock) event with the Meet link
+  meetHostId      String? // whose Google Calendar holds the Meet event (null = mock calendar)
+  callStartedAt   DateTime? // the counsellor opened the call; only then can the user join
   privateNotes    String? // the counsellor's own notes — never shown to the user
   rating          Int?
   review          String?

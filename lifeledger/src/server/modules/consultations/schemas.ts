@@ -46,3 +46,7 @@ export const followUpSchema = z.object({
 
 // Admin: platform commission taken from each consultation fee.
 export const commissionSchema = z.object({ commissionPct: z.number().int().min(0).max(50) });
+
+// The counsellor starts the call. meetLink is only needed when Google Calendar isn't connected:
+// they open meet.google.com/new and paste the room here.
+export const startCallSchema = z.object({ meetLink: z.string().trim().max(200).optional() });

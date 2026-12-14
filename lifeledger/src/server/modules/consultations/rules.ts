@@ -58,3 +58,28 @@ export function earnings(payments: { amount: Paisa; commissionPct: number; refun
 /** The parts of their finances a user can share with a counsellor (read-only, time-boxed). */
 export const SECTIONS = ["cashflow", "budget", "debts", "emergencyFund", "simulations"] as const;
 export type Section = (typeof SECTIONS)[number];
+
+// ── The video call (Google Meet) ──
+
+/** The counsellor can open the call this many minutes before the session starts. */
+export const CALL_OPENS_MIN = 15;
+
+/**
+ * Where a session is in its call window: "early" until 15 minutes before the start, "open" until
+ * the session's time is over, then "ended". Outside "open" nobody can start or join the call.
+ */
+export function callWindow(startsAt: Date, minutes: number, at: Date): "early" | "open" | "ended" {
+  const opens = startsAt.getTime() - CALL_OPENS_MIN * 60_000;
+  const ends = startsAt.getTime() + minutes * 60_000;
+  if (at.getTime() < opens) return "early";
+  return at.getTime() < ends ? "open" : "ended";
+}
+
+/**
+ * A Google Meet room as a full https link, or null if it is not one. Accepts what people paste:
+ * "meet.google.com/abc-defg-hij", with or without https:// and a trailing ?query.
+ */
+export function meetUrl(link: string | null | undefined): string | null {
+  const m = link?.trim().match(/^(?:https?:\/\/)?meet\.google\.com\/([a-z]{3}-[a-z]{4}-[a-z]{3})(?:[/?#].*)?$/i);
+  return m ? `https://meet.google.com/${m[1].toLowerCase()}` : null;
+}

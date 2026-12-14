@@ -2,6 +2,7 @@
 // Meet link, payment, action plan editor, private notes, complete / follow-up, and the shared summary.
 import Link from "next/link";
 import { PlanEditor, PrivateNotes, SessionActions, SharedSummary } from "@/components/desk/Workspace";
+import { CounsellorCallCard } from "@/components/sessions/CallCard";
 import { STATUS_TONE } from "@/components/sessions/MyBookings";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
@@ -37,7 +38,6 @@ export default async function CounsellorSessionPage({ params }: { params: Promis
           <>
             <Button icon="chevron-left" href="/counsellor">Desk</Button>
             {pay?.validated && <Button icon="file-text" href={`/receipts/${pay.tranId}`}>Receipt</Button>}
-            {d.can.join && d.meetLink && <a href={d.meetLink} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-[14px] bg-ink px-4 text-[15px] font-semibold text-white"><Icon name="video" size={18} />Join Meet</a>}
           </>
         }
       />
@@ -59,7 +59,7 @@ export default async function CounsellorSessionPage({ params }: { params: Promis
         </ol>
         <p className="mt-4 text-xs text-secondary">
           {pay ? `${pay.statusLabel} · ${pay.amountText} · ${pay.methodLabel} via SSLCommerz · TrxID ${pay.tranId}` : "Not paid yet"}
-          {d.meeting ? ` · Meet ${d.meeting.link}` : ""}
+          {d.meetLink ? ` · Meet ${d.meetLink.replace("https://", "")}` : ""}
         </p>
       </Card>
 
@@ -69,6 +69,7 @@ export default async function CounsellorSessionPage({ params }: { params: Promis
           <PrivateNotes bookingId={d.id} initial={d.privateNotes ?? ""} />
         </div>
         <div className="space-y-4">
+          <CounsellorCallCard d={d} />
           <SessionActions d={d} openSlots={listing.openSlots} feeTaka={listing.fee} />
           <SharedSummary grant={d.grant} />
           {d.followUps.length > 0 && (

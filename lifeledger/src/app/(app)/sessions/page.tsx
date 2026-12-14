@@ -1,6 +1,7 @@
 // 08 · Paid Consultations & Action Plans (Member 4 · Shifat Sharif).
 // One session at a time (?id=…, default: the next upcoming one, else the latest completed): booking timeline,
 // action plan, Google Meet, SSLCommerz payment + receipt, paid follow-ups and the ShareGrant consent card.
+import { UserCallCard } from "@/components/sessions/CallCard";
 import { MyBookings, RateButton, STATUS_TONE } from "@/components/sessions/MyBookings";
 import { ActionPlan, CancelButton, PayPanel, ShareCard } from "@/components/sessions/SessionParts";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -46,7 +47,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
         }
       />
 
-      {params.payment === "success" && <Banner tone="green" icon="circle-check" text={`Payment validated by SSLCommerz — your session is ${d.statusLabel.toLowerCase()}${d.meetLink ? " and the Google Meet link is in both calendars" : ""}.`} />}
+      {params.payment === "success" && <Banner tone="green" icon="circle-check" text={`Payment validated by SSLCommerz — your session is ${d.statusLabel.toLowerCase()}${d.status === "CONFIRMED" ? " and it is in both calendars. Your counsellor starts the Google Meet call at the session time" : ""}.`} />}
       {params.payment === "failed" && <Banner tone="red" icon="x" text="The payment was not completed — nothing was charged and the booking is still waiting for payment. You can try again." />}
 
       <Card className="mt-6">
@@ -69,18 +70,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
         <div className="space-y-4">
           {["CONFIRMED", "COMPLETED"].includes(d.status) && <ActionPlan plan={d.actionPlan} counsellor={d.counsellor} editable />}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card>
-              <p className="flex items-center gap-3 font-semibold"><span className="grid size-10 place-items-center rounded-[12px] bg-white text-blue"><Icon name="video" size={18} /></span><span className="min-w-0">Google Meet<span className="block truncate text-xs font-normal text-secondary">{d.meeting?.link ?? "Link created after payment"}</span></span></p>
-              {d.meeting ? (
-                <>
-                  <p className="mt-3 text-xs text-nav">{d.meeting.ended ? `Ended · ${d.minutes} min` : `${d.when} · ${d.minutes} min`}{d.meeting.inCalendars ? " · event in both calendars" : ""}</p>
-                  {d.can.join && <a href={d.meeting.link} target="_blank" rel="noreferrer" className="mt-3 inline-flex h-9 items-center gap-2 rounded-[14px] bg-ink px-3 text-sm font-semibold text-white"><Icon name="video" size={16} />Join Google Meet</a>}
-                  {!d.meeting.ended && <Chip className="mt-2">Reminder 1 day before</Chip>}
-                </>
-              ) : (
-                <p className="mt-3 text-xs text-nav">When SSLCommerz validates your payment, a Meet link is created and the event is added to your and your counsellor&apos;s calendars.</p>
-              )}
-            </Card>
+            <UserCallCard d={d} />
             <Card>
               <p className="flex items-center gap-3 font-semibold">
                 <span className={cx("grid size-10 place-items-center rounded-[12px] bg-white", pay?.validated ? "text-green" : "text-amber")}><Icon name="banknote" size={18} /></span>

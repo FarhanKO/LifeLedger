@@ -8,7 +8,7 @@ import { createMeeting, removeMeeting } from "@/server/infra/calendar";
 import { prisma } from "@/server/infra/db";
 import { initPayment, paymentMode, refundPayment, validatePayment } from "@/server/infra/payments/sslcommerz";
 import { slotLabel } from "@/server/modules/counsellors/service";
-import { canMove, earnings, feeSplit, newAverage, refundFor, SECTIONS, tranIdFor, type Section, type Status } from "./rules";
+import { CALL_OPENS_MIN, callWindow, canMove, earnings, feeSplit, meetUrl, newAverage, refundFor, SECTIONS, tranIdFor, type Section, type Status } from "./rules";
 
 type Event = { step: string; at: string; detail?: string };
 type WithCounsellor = Booking & { counsellor: Counsellor; user?: { name: string } };
@@ -92,13 +92,28 @@ export async function detail(user: TokenUser, id: string) {
   const grant = await prisma.shareGrant.findFirst({ where: { userId: b.userId, counsellorId: b.counsellorId }, orderBy: { createdAt: "desc" }, include: { accessLogs: { orderBy: { viewedAt: "desc" }, take: 5 } } });
   const parent = b.followUpOfId ? await prisma.booking.findUnique({ where: { id: b.followUpOfId } }) : null;
   const end = new Date(b.startsAt.getTime() + b.minutes * 60_000);
+  const started = Boolean(b.callStartedAt);
+  // The user only gets the room once the counsellor has opened the call; the counsellor always sees it.
+  const link = isCounsellor || started ? meetUrl(b.meetLink) : null;
+  const stage = callWindow(b.startsAt, b.minutes, now());
+  // The counsellor sees which Google account will create the Meet (theirs, or LifeLedger's own).
+  const host = isCounsellor ? await meetHost(b.counsellor.userId, b.userId) : null;
   return {
     ...summary(b),
     role: isCounsellor ? "COUNSELLOR" : "USER",
     startsAt: b.startsAt.toISOString(),
     timeline: (b.events as Event[]).map((e) => ({ step: e.step, at: when.format(new Date(e.at)), detail: e.detail ?? null })),
-    meetLink: b.meetLink,
-    meeting: b.meetLink ? { link: b.meetLink, ended: end <= now(), inCalendars: Boolean(b.calendarEventId) } : null,
+    meetLink: link,
+    meeting: link || b.calendarEventId ? { link, ended: end <= now(), inCalendars: Boolean(b.calendarEventId) } : null,
+    call: {
+      stage, // early · open · ended
+      opensAt: when.format(new Date(b.startsAt.getTime() - CALL_OPENS_MIN * 60_000)),
+      started,
+      startedAt: b.callStartedAt ? when.format(b.callStartedAt) : null,
+      hostedByCounsellor: Boolean(b.meetHostId) && b.meetHostId === b.counsellor.userId,
+      host: !host ? null : host.userId === user.id ? "YOU" : host.user.role === "ADMIN" ? "LIFELEDGER" : "USER",
+      hostAccount: host?.accountEmail ?? null,
+    },
     payment: paid ? paymentDto(paid) : b.payments[0] ? paymentDto(b.payments[0]) : null,
     actionPlan: { done, total: b.tasks.length, percent: b.tasks.length ? Math.round((done / b.tasks.length) * 100) : 0, tasks: b.tasks.map(taskDto) },
     review: b.rating ? { rating: b.rating, review: b.review } : null,
@@ -109,7 +124,9 @@ export async function detail(user: TokenUser, id: string) {
     can: {
       pay: !isCounsellor && b.status === "AWAITING_PAYMENT",
       cancel: ["PENDING", "AWAITING_PAYMENT", "CONFIRMED"].includes(b.status),
-      join: b.status === "CONFIRMED" && Boolean(b.meetLink) && end > now(),
+      // Only the counsellor opens the call; the user's Join appears once they have (and only during the session).
+      startCall: isCounsellor && b.status === "CONFIRMED" && stage === "open" && !started,
+      join: b.status === "CONFIRMED" && stage === "open" && started && Boolean(link),
       complete: isCounsellor && b.status === "CONFIRMED" && b.startsAt <= now(),
       review: !isCounsellor && b.status === "COMPLETED" && !b.rating,
       share: !isCounsellor && ["AWAITING_PAYMENT", "CONFIRMED", "COMPLETED"].includes(b.status),
@@ -203,7 +220,7 @@ export async function pay(user: TokenUser, id: string, method: string) {
  * Safe to call twice — a payment that is already validated is not processed again.
  */
 export async function ipn(input: { tran_id: string; val_id?: string; status: string }) {
-  const p = await prisma.payment.findUnique({ where: { tranId: input.tran_id }, include: { booking: { include: { counsellor: { include: { user: { select: { email: true } } } } } } } });
+  const p = await prisma.payment.findUnique({ where: { tranId: input.tran_id }, include: { booking: { include: { user: { select: { email: true } }, counsellor: { include: { user: { select: { email: true } } } } } } } });
   if (!p) throw notFound("Payment");
   const b = p.booking;
   if (p.status === "VALID" || p.status === "REFUNDED") return { bookingId: b.id, status: b.status, statusLabel: LABEL[b.status], message: "Already processed" };
@@ -222,17 +239,106 @@ export async function ipn(input: { tran_id: string; val_id?: string; status: str
   }
   await prisma.payment.update({ where: { id: p.id }, data: { status: "VALID", valId: input.val_id, bankTranId: check.bankTranId, cardType: check.cardType, validatedAt: now() } });
 
-  // Paid → schedule the session with a Google Meet link in both calendars.
-  const link = await prisma.calendarLink.findUnique({ where: { userId: b.userId } });
-  const meet = await createMeeting(link, {
-    userId: b.userId, title: `LifeLedger session with ${b.counsellor.name}`, startsAt: b.startsAt, minutes: b.minutes,
-    guest: { userId: b.counsellor.userId, email: b.counsellor.user?.email ?? null },
-  });
+  // Paid → schedule the session with a real Google Meet link in both calendars.
+  const { host, meet } = await scheduleMeet(b);
   const confirmed = await move(
-    b, "CONFIRMED", `Paid ${formatBDT(p.amount)}`, { meetLink: meet.meetLink, calendarEventId: meet.eventId }, `${METHOD[p.method]} via SSLCommerz · validated`,
-    [{ step: "Confirmed", at: now().toISOString(), detail: "Meet link + both calendars" }],
+    b, "CONFIRMED", `Paid ${formatBDT(p.amount)}`, { meetLink: meet.meetLink, calendarEventId: meet.eventId, meetHostId: host?.userId ?? null }, `${METHOD[p.method]} via SSLCommerz · validated`,
+    [{ step: "Confirmed", at: now().toISOString(), detail: meet.meetLink ? "Meet link + both calendars" : "Both calendars · the counsellor opens the call" }],
   );
   return { bookingId: confirmed.id, status: confirmed.status, statusLabel: LABEL[confirmed.status], paid: true, validated: true, cardType: check.cardType, meetLink: confirmed.meetLink, calendarEventId: meet.eventId };
+}
+
+/**
+ * Whose Google Calendar creates a session's Meet room, in this order:
+ * the counsellor's own (they host and admit the user) → LifeLedger's own account, connected once by an
+ * admin on /admin (so every session gets a real link with no setup by counsellors) → the user's.
+ */
+async function meetHost(counsellorUserId: string | null, userId: string) {
+  const links = await prisma.calendarLink.findMany({
+    where: { mode: "google", OR: [{ userId: { in: [counsellorUserId ?? "", userId] } }, { user: { role: "ADMIN" } }] },
+    include: { user: { select: { role: true, email: true } } },
+  });
+  return links.find((l) => l.userId === counsellorUserId) ?? links.find((l) => l.user.role === "ADMIN") ?? links.find((l) => l.userId === userId) ?? null;
+}
+
+/**
+ * Put the session in both people's calendars with a real Google Meet room (Calendar API conference data).
+ * Everyone who is not the host is invited by email. If no Google account is connected, or Google fails,
+ * the payment still confirms: the event goes in our own calendar table with no link, and the room is
+ * made when the counsellor starts the call. A made-up Meet link is never shown.
+ */
+async function scheduleMeet(b: Booking & { counsellor: Counsellor }) {
+  const host = await meetHost(b.counsellor.userId, b.userId);
+  const people = await prisma.user.findMany({ where: { id: { in: [b.counsellor.userId ?? "", b.userId] } }, select: { id: true, email: true } });
+  const ev = {
+    title: `LifeLedger session · ${b.counsellor.name} · ${b.topic}`, startsAt: b.startsAt, minutes: b.minutes,
+    userIds: [b.counsellor.userId, b.userId].filter((id): id is string => Boolean(id)),
+    guestEmails: people.filter((u) => u.id !== host?.userId).map((u) => u.email),
+  };
+  try {
+    return { host, meet: await createMeeting(host, ev) };
+  } catch (err) {
+    console.error("Google Meet could not be created at payment; the counsellor will create it at Start call:", err);
+    return { host: null, meet: await createMeeting(null, ev) };
+  }
+}
+
+/**
+ * Only the booked counsellor starts the call, only for a paid (Confirmed) session and only from 15 minutes
+ * before it until its time is over. There is one Meet room per session: starting again returns the same
+ * room, so nobody can create a stream of calls. The user cannot start anything — their Join appears after this.
+ * If the session has no real Meet yet, it is created now through Google (counsellor's or LifeLedger's account);
+ * only when no Google account is connected at all does the counsellor paste a room from meet.google.com/new.
+ */
+export async function startCall(user: TokenUser, id: string, input: { meetLink?: string }) {
+  const { b, isCounsellor } = await access(user, id);
+  if (!isCounsellor) throw new ApiError(403, "Only the counsellor can start the call");
+  if (b.status !== "CONFIRMED") throw new ApiError(409, "The call opens once the session is paid and confirmed");
+  const stage = callWindow(b.startsAt, b.minutes, now());
+  if (stage === "early") throw new ApiError(409, `The call opens ${CALL_OPENS_MIN} minutes before the session (${slotLabel(b.startsAt)})`);
+  if (stage === "ended") throw new ApiError(409, "This session's time is over");
+  if (b.callStartedAt && b.meetLink) return { bookingId: b.id, meetLink: meetUrl(b.meetLink), startedAt: when.format(b.callStartedAt), alreadyStarted: true };
+
+  let link = meetUrl(b.meetLink);
+  let eventId = b.calendarEventId;
+  let hostId = b.meetHostId;
+  let how = "Meet created at payment";
+  if (!link) {
+    const host = input.meetLink ? null : await meetHost(b.counsellor.userId, b.userId); // a pasted room wins
+    if (host) {
+      // Replace the link-less calendar entries with a real Google event + Meet room.
+      const people = await prisma.user.findMany({ where: { id: { in: [user.id, b.userId] } }, select: { id: true, email: true } });
+      const meet = await createMeeting(host, {
+        title: `LifeLedger session · ${b.counsellor.name} · ${b.topic}`, startsAt: b.startsAt, minutes: b.minutes,
+        userIds: [user.id, b.userId], guestEmails: people.filter((u) => u.id !== host.userId).map((u) => u.email),
+      }).catch((err: Error) => {
+        throw new ApiError(502, `Google couldn't create the Meet (${err.message}). Reconnect Google, or paste a room from meet.google.com/new`);
+      });
+      if (eventId) await removeMeeting(null, eventId); // drop the link-less calendar entries
+      link = meetUrl(meet.meetLink);
+      eventId = meet.eventId;
+      hostId = host.userId;
+      how = host.userId === user.id ? "Meet created in your Google Calendar" : "Meet created by LifeLedger's Google account";
+    } else {
+      link = meetUrl(input.meetLink);
+      if (!link) throw new ApiError(400, "No Google account is connected — open Google Meet and paste the room link (meet.google.com/abc-defg-hij)");
+      how = "Meet room shared by the counsellor";
+    }
+  }
+  if (!link) throw new ApiError(502, "Google did not return a Meet link — try again");
+  const events = [...(b.events as Event[]), { step: "Call started", at: now().toISOString(), detail: how }];
+  // updateMany with callStartedAt: null makes a double click (two requests at once) start the call only once.
+  const done = await prisma.booking.updateMany({ where: { id: b.id, callStartedAt: null }, data: { meetLink: link, calendarEventId: eventId, meetHostId: hostId, callStartedAt: now(), events } });
+  if (done.count === 0) return startCall(user, id, {}); // the other request won — return its room
+  return { bookingId: b.id, meetLink: link, startedAt: when.format(now()), alreadyStarted: false };
+}
+
+/** Admin: is LifeLedger's own Google account connected (it creates every session's Meet room)? */
+export async function platformMeet(adminId: string) {
+  const link = await prisma.calendarLink.findUnique({ where: { userId: adminId } });
+  const google = link?.mode === "google";
+  const ready = await prisma.booking.count({ where: { status: "CONFIRMED", meetLink: { not: null } } });
+  return { connected: google, account: google ? link.accountEmail : null, sessionsWithLink: ready };
 }
 
 /** Which booking a transaction belongs to (the browser return redirects there, paid or not). */
@@ -260,7 +366,7 @@ export async function cancel(user: TokenUser, id: string, reason?: string) {
     await prisma.payment.update({ where: { id: paid.id }, data: { status: "REFUNDED", refundAmount: refund, refundRefId: r.refundRefId, refundedAt: now() } });
     refundNote = ` · refund ${formatBDT(refund)} (ref ${r.refundRefId})`;
   }
-  if (b.calendarEventId) await removeMeeting(await prisma.calendarLink.findUnique({ where: { userId: b.userId } }), b.calendarEventId);
+  if (b.calendarEventId) await removeMeeting(b.meetHostId ? await prisma.calendarLink.findUnique({ where: { userId: b.meetHostId } }) : null, b.calendarEventId);
   const updated = await move(b, "CANCELLED", isCounsellor ? "Cancelled by the counsellor" : "Cancelled", { proposedSlotId: null, calendarEventId: null }, `${reason ?? ""}${refundNote}`.replace(/^ · /, "") || undefined);
   await freeSlot(b.slotId);
   await freeSlot(b.proposedSlotId);

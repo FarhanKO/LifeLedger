@@ -423,6 +423,18 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
     await paid(who, b.id, `LLSEEDREV${c}${d}`, counsellors[c].fee, dhaka(2026, 10, d - 1, 20));
   }
 
+  // Mon 9 Nov 10:00 (= "now" in the demo): Karim's paid session is in its call window, so the counsellor
+  // can press Start call (only they can). The Meet room is made then — from their Google Calendar if connected.
+  const live = await booked(karim.id, 0, dhaka(2026, 11, 9, 10), "Debt & rescheduling", "Two loans and school fees — which do I pay first?", "CONFIRMED", ["Requested", "Accepted", "Paid ৳1,500", "Confirmed"]);
+  await paid(karim.id, live.id, "LLSEED2611091000", tk(1500), dhaka(2026, 11, 8, 21));
+  await prisma.booking.update({ where: { id: live.id }, data: { calendarEventId: "mock_meet_seed0002" } });
+  await prisma.calendarEvent.createMany({
+    data: [
+      { userId: counsellorUserId, externalId: "mock_meet_seed0002", title: "LifeLedger session · MD Farhan · Debt & rescheduling", startsOn: day(2026, 11, 9), reminders: [{ method: "popup", minutes: 1440 }] },
+      { userId: karim.id, externalId: "mock_meet_seed0002_guest", title: "LifeLedger session · MD Farhan · Debt & rescheduling", startsOn: day(2026, 11, 9), reminders: [{ method: "popup", minutes: 1440 }] },
+    ],
+  });
+
   // A completed earlier session with its action plan, follow-up and consent grant (the Sessions screen). Not rated yet.
   const pastSlot = await prisma.counsellorSlot.create({ data: { counsellorId: ids[0], startsAt: dhaka(2026, 11, 2, 19), status: "BOOKED" } });
   const booking = await prisma.booking.create({
@@ -434,7 +446,7 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
         { step: "Paid ৳1,500", at: dhaka(2026, 11, 1, 9, 30).toISOString(), detail: "bKash via SSLCommerz · validated" },
         { step: "Confirmed", at: dhaka(2026, 11, 1, 9, 31).toISOString(), detail: "Meet link + both calendars" }, { step: "Completed", at: dhaka(2026, 11, 2, 19, 45).toISOString() },
       ],
-      meetLink: "meet.google.com/kfd-rqzt-wmb", calendarEventId: "mock_meet_seed0001",
+      calendarEventId: "mock_meet_seed0001", callStartedAt: dhaka(2026, 11, 2, 19), // held; no made-up Meet link in the data
       privateNotes: "Income swings 45–80k. Parents' support is non-negotiable. Wants an FDR once the fund passes 2L. Check dining out next time.",
     },
   });
@@ -442,8 +454,8 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
   // The Meet event in both calendars (Rafi's and the counsellor's).
   await prisma.calendarEvent.createMany({
     data: [
-      { userId, externalId: "mock_meet_seed0001", title: "LifeLedger session with MD Farhan · meet.google.com/kfd-rqzt-wmb", startsOn: day(2026, 11, 2), reminders: [{ method: "popup", minutes: 1440 }] },
-      { userId: counsellorUserId, externalId: "mock_meet_seed0001_guest", title: "LifeLedger session with MD Farhan · meet.google.com/kfd-rqzt-wmb", startsOn: day(2026, 11, 2), reminders: [{ method: "popup", minutes: 1440 }] },
+      { userId, externalId: "mock_meet_seed0001", title: "LifeLedger session · MD Farhan · Freelancer finances", startsOn: day(2026, 11, 2), reminders: [{ method: "popup", minutes: 1440 }] },
+      { userId: counsellorUserId, externalId: "mock_meet_seed0001_guest", title: "LifeLedger session · MD Farhan · Freelancer finances", startsOn: day(2026, 11, 2), reminders: [{ method: "popup", minutes: 1440 }] },
     ],
   });
   await prisma.actionTask.createMany({

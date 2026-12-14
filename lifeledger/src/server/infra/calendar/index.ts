@@ -147,48 +147,48 @@ export async function exchangeGoogleCode(code: string) {
 // ── Google Meet for paid consultations (Member 4) ──
 
 /**
- * Creates the session as a calendar event with a Google Meet link, in both people's calendars.
- * In google mode this is the Calendar API's conference data (conferenceDataVersion=1) with the
- * counsellor invited as a guest; the mock twin makes a Meet-style link and one event per person.
+ * Creates the session as a calendar event with a Google Meet link.
+ * google mode: the event goes in the HOST's Google Calendar (the counsellor's, or LifeLedger's own account)
+ * through the Calendar API's conference data (conferenceDataVersion=1), and everyone else is invited by
+ * email. Google returns a real, working Meet link.
+ * Mock twin: one event per person in our own table and NO link — a made-up Meet code would open
+ * Google's "check your meeting code" page, so the counsellor supplies the real room when they start the call.
  */
 export async function createMeeting(
-  link: CalendarLink | null,
-  ev: { userId: string; title: string; startsAt: Date; minutes: number; guest: { userId: string | null; email: string | null } },
-) {
-  const day = new Date(Date.UTC(ev.startsAt.getUTCFullYear(), ev.startsAt.getUTCMonth(), ev.startsAt.getUTCDate()));
-  if (link && link.mode === "google") {
+  host: CalendarLink | null,
+  ev: { title: string; startsAt: Date; minutes: number; userIds: string[]; guestEmails: string[] },
+): Promise<{ eventId: string; meetLink: string | null }> {
+  if (host && host.mode === "google") {
     const res = await fetch(`${GOOGLE_EVENTS}?conferenceDataVersion=1&sendUpdates=all`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${await accessToken(link)}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${await accessToken(host)}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         summary: ev.title,
         start: { dateTime: ev.startsAt.toISOString() },
         end: { dateTime: new Date(ev.startsAt.getTime() + ev.minutes * 60_000).toISOString() },
-        attendees: ev.guest.email ? [{ email: ev.guest.email }] : [],
+        attendees: ev.guestEmails.map((email) => ({ email })),
         conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } },
         reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 1440 }, { method: "email", minutes: 60 }] },
       }),
     });
     if (!res.ok) throw new Error(`Google Meet create failed (${res.status})`);
     const data = (await res.json()) as { id: string; hangoutLink?: string };
-    return { eventId: data.id, meetLink: data.hangoutLink ?? "" };
+    return { eventId: data.id, meetLink: data.hangoutLink ?? null };
   }
-  const part = (n: number) => Array.from({ length: n }, () => "abcdefghijkmnopqrstuvwxyz"[Math.floor(Math.random() * 25)]).join("");
-  const meetLink = `meet.google.com/${part(3)}-${part(4)}-${part(3)}`;
+  const day = new Date(Date.UTC(ev.startsAt.getUTCFullYear(), ev.startsAt.getUTCMonth(), ev.startsAt.getUTCDate()));
   const eventId = `mock_meet_${crypto.randomUUID().slice(0, 8)}`;
   const reminders = [{ method: "popup", minutes: 1440 }];
-  // One event for the user and (with a "_guest" id) one for the counsellor.
-  await prisma.calendarEvent.create({ data: { userId: ev.userId, externalId: eventId, title: `${ev.title} · ${meetLink}`, startsOn: day, reminders } });
-  if (ev.guest.userId) {
-    await prisma.calendarEvent.create({ data: { userId: ev.guest.userId, externalId: `${eventId}_guest`, title: `${ev.title} · ${meetLink}`, startsOn: day, reminders } });
-  }
-  return { eventId, meetLink };
+  // The first person gets eventId, the other "<eventId>_guest" (so both can be found and removed together).
+  await prisma.calendarEvent.createMany({
+    data: ev.userIds.map((userId, i) => ({ userId, externalId: i === 0 ? eventId : `${eventId}_guest`, title: ev.title, startsOn: day, reminders })),
+  });
+  return { eventId, meetLink: null };
 }
 
-/** Remove the session from both calendars (cancelled session). */
-export async function removeMeeting(link: CalendarLink | null, eventId: string) {
-  if (link && link.mode === "google" && !eventId.startsWith("mock_")) {
-    await googleCalendar.remove(link, eventId); // Google also removes it for the invited guest
+/** Remove the session from both calendars (cancelled session, or a mock event replaced by a real one). */
+export async function removeMeeting(host: CalendarLink | null, eventId: string) {
+  if (host && host.mode === "google" && !eventId.startsWith("mock_")) {
+    await googleCalendar.remove(host, eventId); // Google also removes it for the invited guest
     return;
   }
   await prisma.calendarEvent.deleteMany({ where: { externalId: { in: [eventId, `${eventId}_guest`] } } });

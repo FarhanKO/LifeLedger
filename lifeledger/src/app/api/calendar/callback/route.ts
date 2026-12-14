@@ -7,6 +7,7 @@ export const GET = handle(async (req) => {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state) throw new ApiError(400, url.searchParams.get("error") ?? "Missing code or state");
-  await bills.finishGoogleConnect(code, state);
-  return Response.redirect(new URL("/bills?calendar=connected", req.url), 302);
+  const { role } = await bills.finishGoogleConnect(code, state);
+  const back = role === "COUNSELLOR" ? "/counsellor?calendar=connected" : role === "ADMIN" ? "/admin?calendar=connected" : "/bills?calendar=connected";
+  return Response.redirect(new URL(back, req.url), 302);
 });

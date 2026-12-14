@@ -434,7 +434,10 @@ export async function finishGoogleConnect(code: string, state: string) {
     create: { userId: who.id, mode: "google", accountEmail: token.email, accessToken: token.accessToken, refreshToken: token.refreshToken, tokenExpiresAt: token.expiresAt },
     update: { mode: "google", accountEmail: token.email, accessToken: token.accessToken, refreshToken: token.refreshToken ?? undefined, tokenExpiresAt: token.expiresAt },
   });
-  return syncCalendar(who.id);
+  // Counsellors and the admin (LifeLedger's own account) connect to create Google Meet rooms; they have
+  // no bills, so the callback sends them back to their own page instead of /bills.
+  const { role } = await prisma.user.findUniqueOrThrow({ where: { id: who.id }, select: { role: true } });
+  return { ...(await syncCalendar(who.id)), role };
 }
 
 export async function syncCalendar(userId: string) {
