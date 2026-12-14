@@ -75,6 +75,7 @@ body {
   --animate-caret: caret 1s steps(1) infinite;
   --animate-mic-ring: mic-ring 1.4s ease-out infinite;
   --animate-voice-bar: voice-bar 0.9s ease-in-out infinite;
+  --animate-marquee: marquee 70s linear infinite; /* homepage ledger strip */
 
   @keyframes page-in {
     from { opacity: 0; transform: translateY(8px); }
@@ -124,6 +125,16 @@ body {
     0%, 100% { transform: scaleY(0.35); }
     50% { transform: scaleY(1); }
   }
+  /* The list is drawn twice side by side, so moving it left by half loops without a jump. */
+  @keyframes marquee {
+    to { transform: translateX(-50%); }
+  }
+}
+
+/* Homepage: links to #sections glide instead of jumping, and stop below the sticky top bar. */
+html:has(.landing) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
 }
 
 /* People who ask their OS for less motion get instant changes. Durations become ~0 (not "none") so

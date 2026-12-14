@@ -53,6 +53,21 @@ function cardDto(c: CardInput, bestMatch: boolean) {
   };
 }
 
+/** Public homepage: how many approved counsellors there are, how many topics they cover, and the top-rated few.
+ *  Only listing details are returned (no login, email or phone). */
+export async function showcase(limit = 3) {
+  const rows = await prisma.counsellor.findMany({
+    where: { status: "APPROVED" },
+    include: { slots: { where: { status: "OPEN", startsAt: { gte: now() } }, orderBy: { startsAt: "asc" }, take: 1 } },
+    orderBy: [{ ratingX10: "desc" }, { sortOrder: "asc" }],
+  });
+  return {
+    count: rows.length,
+    topics: new Set(rows.flatMap((c) => c.specializations)).size,
+    counsellors: rows.slice(0, limit).map((c) => cardDto(c, false)),
+  };
+}
+
 type Filters = { q?: string; specialization?: string; language?: string; minFee?: number; maxFee?: number; minRating?: number; date?: string };
 
 /** Search + filter approved counsellors; Smart Match puts the right specialists first. */

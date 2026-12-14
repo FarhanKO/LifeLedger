@@ -1,12 +1,13 @@
 // Runs before every request (Next.js 16 "proxy", formerly middleware).
-// 1. Pages: send visitors without a valid session to /login, and keep each role on its own pages
-//    (users: the money app · counsellors: /counsellor · admins: /admin; the community is shared).
+// 1. Pages: visitors without a valid session may open the homepage ("/"), /login and /signup; any other page
+//    sends them to /login. Logged-in people skip those three and go to their own home, and each role is kept on
+//    its own pages (users: the money app · counsellors: /counsellor · admins: /admin; the community is shared).
 // 2. /api: allow Postman (web.postman.co) to call the API from the browser (CORS + preflight).
 import { NextResponse, type NextRequest } from "next/server";
 import { homeFor } from "@/server/core/home";
 import { SESSION_COOKIE, verifyToken } from "@/server/core/token";
 
-const PUBLIC_PAGES = ["/login", "/signup"];
+const PUBLIC_PAGES = ["/", "/login", "/signup"];
 
 /** Which role may open this page (null = any logged-in role). */
 function pageRole(pathname: string): string | null {
@@ -43,7 +44,7 @@ export async function proxy(req: NextRequest) {
   const session = await verifyToken(req.cookies.get(SESSION_COOKIE)?.value);
   const isPublic = PUBLIC_PAGES.includes(pathname);
   if (!session) return isPublic ? NextResponse.next() : NextResponse.redirect(new URL("/login", req.url));
-  if (isPublic || pathname === "/") return NextResponse.redirect(new URL(homeFor(session.role), req.url));
+  if (isPublic) return NextResponse.redirect(new URL(homeFor(session.role), req.url));
   const role = pageRole(pathname);
   if (role && role !== session.role) return NextResponse.redirect(new URL(homeFor(session.role), req.url));
   return NextResponse.next();
