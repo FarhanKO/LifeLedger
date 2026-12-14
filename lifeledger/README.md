@@ -56,7 +56,10 @@ Open http://localhost:1430 (port = last four digits of 22301430). Demo logins (p
 npm test
 npm run typecheck
 npm run lint
+npm run lint:layers   # layer rules (.dependency-cruiser.cjs): imports only point down, modules talk through service.ts
 ```
+
+GitHub Actions (`.github/workflows/ci.yml` at the repo root) runs all four on every push, plus a job that applies every migration and runs the seed on a fresh Postgres. Everything runs all-mock, with no API keys.
 
 Postman: import `postman/LifeLedger-Tracker-Bills.postman_collection.json`, set the `demoPassword` and `cronSecret` variables, run **Login** first.
 
@@ -65,7 +68,7 @@ Postman: import `postman/LifeLedger-Tracker-Bills.postman_collection.json`, set 
 - `src/app/api/**/route.ts` — REST endpoints (auth → zod validation → service)
 - `src/server/modules/<module>/` — `rules.ts` (pure maths, unit-tested), `repo.ts` (Prisma), `service.ts` (the module's public functions), `schemas.ts` (zod)
 - `src/server/core` — money (integer paisa, ৳ lakh formatting), Dhaka time, HTTP helpers, tokens
-- `src/server/infra` — Prisma client, event bus, Google Calendar adapter (`CALENDAR_MODE=mock|google`), SSLCommerz adapter (`PAYMENT_MODE=mock|sandbox`), NewsData.io adapter (`NEWS_MODE=mock|live`; saved in `NewsArticle` by `engine/insights` and refreshed by `/api/cron/news` at 05:00)
+- `src/server/infra` — Prisma client, event bus, Google Calendar adapter (`CALENDAR_MODE=mock|google`), "Continue with Google" sign-in (`infra/sso`, `SSO_MODE=mock|google`; the mock is the `/mock-google` page and is off in production), SSLCommerz adapter (`PAYMENT_MODE=mock|sandbox`), NewsData.io adapter (`NEWS_MODE=mock|live`; saved in `NewsArticle` by `engine/insights` and refreshed by `/api/cron/news` at 05:00)
 - `src/server/ai/explain.ts` + `ai/claude.ts` — "Explain this" (`CLAUDE_MODE=mock|live`): `engine/insights/explain-rules.ts` analyses 6 months of history (average, lowest/highest month, least-squares trend, same-day-of-month projection); Claude only rewords those facts, its text is rejected if it uses any ৳/% not in the facts, and the rule-based text is shown offline or on any failure. Saved per item + facts hash in `Explanation`.
 - `src/server/modules/ml` — machine learning for the Cash-Flow dashboard (Member 1): `dataset.ts` generates 1,200 synthetic Bangladeshi households × 24 months (28,800 rows in `MlHousehold`/`MlHouseholdMonth`), calibrated to BBS HIES 2022 (income ৳32,422, urban ৳45,757, rural ৳26,163, consumption ৳31,500, food 45.8%); `rules.ts` holds a ridge-regression spending forecast (this month + next), a logistic-regression overspend risk and a k-nearest-neighbours "households like you" comparison. `train()` fits on 80% of households and tests on the other 20% (forecast error 9.5% vs 15.7% for a 3-month average; risk AUC 0.76); weights + results live in `MlModel`. Retrain: `/api/cron/ml-train` (weekly), `POST /api/ml/train` (admin, also a button on /admin/reference) or the seed. Read: `GET /api/ml/insight`, `GET /api/ml/model`. Results feed the dashboard card, Things to Know (risk ≥ 50%), the PEER suggestion, "Explain this" and the assistant snapshot.
 - `vercel.json` — Vercel Cron: recurring entries daily 00:10 Dhaka, resilience snapshot monthly

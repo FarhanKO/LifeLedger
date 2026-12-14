@@ -1,0 +1,71 @@
+# CI for the LifeLedger web app (lifeledger/). Runs on every push and pull request, all-mock: no API keys needed.
+#   checks   → typecheck, ESLint, layer rules (dependency-cruiser) and the unit tests of every rules.ts
+#   database → a throwaway Postgres: apply every migration, then run the full seed (proves schema + seed work)
+name: CI
+
+on:
+  push:
+  pull_request:
+
+defaults:
+  run:
+    working-directory: lifeledger
+
+env:
+  # The external APIs all run as their mock twins (see .env.example).
+  AUTH_SECRET: ci-only-secret
+  CRON_SECRET: ci-only-secret
+  APP_URL: http://localhost:1430
+  SIM_TIME: "2026-11-09T10:00:00+06:00"
+  CALENDAR_MODE: mock
+  SSO_MODE: mock
+  PAYMENT_MODE: mock
+  AI_MODE: mock
+  EMAIL_MODE: mock
+  PUSH_MODE: mock
+  FX_MODE: fixture
+  NEWS_MODE: mock
+  CLAUDE_MODE: mock
+  DATABASE_URL: postgresql://lifeledger:lifeledger@localhost:5432/lifeledger?schema=public
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lifeledger/package-lock.json
+      - run: npm ci # also runs `prisma generate` (postinstall)
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run lint:layers
+      - run: npm test
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: lifeledger
+          POSTGRES_PASSWORD: lifeledger
+          POSTGRES_DB: lifeledger
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lifeledger"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lifeledger/package-lock.json
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npx prisma db seed
