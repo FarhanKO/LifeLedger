@@ -1,6 +1,6 @@
 // Worked examples from the requirement and the screen (Member 3 · Shock Simulator & Recovery Planner).
 import { describe, expect, it } from "vitest";
-import { goalImpact, recoveryPlan, recoveryProgress, sensitivity, simulate, tierOf, weeklyChecklist, type Payment, type SimInput } from "./rules";
+import { goalImpact, recoveryChanges, recoveryPlan, recoveryProgress, sensitivity, simulate, tierOf, weeklyChecklist, type Payment, type SimInput } from "./rules";
 
 const tk = (n: number) => BigInt(Math.round(n * 100));
 
@@ -99,5 +99,22 @@ describe("recovery planner", () => {
     expect(recoveryProgress(tk(139110), tk(139110), tk(139110))).toMatchObject({ dipped: false, recovered: false });
     expect(recoveryProgress(tk(139110), tk(39110), tk(89110))).toMatchObject({ recovered: false, percent: 50, toGo: tk(50000) });
     expect(recoveryProgress(tk(139110), tk(39110), tk(140000))).toMatchObject({ recovered: true, percent: 100 });
+  });
+});
+
+describe("recoveryChanges (what an activated plan changed, so it can be shown and undone)", () => {
+  it("lists the normal amount and the amount while Recovery Mode is on", () => {
+    const rows = recoveryChanges([
+      { source: "LINE", id: "l1", name: "Eating out", planned: 3500, keep: 500 },
+      { source: "LINE", id: "l2", name: "Emergency fund", planned: 5000, keep: 0 },
+      { source: "BILL", id: "b1", name: "Netflix", planned: 1100 },
+      { source: "LINE", id: "l3", name: "Shopping", planned: 2000 }, // an older plan without "keep"
+    ]);
+    expect(rows).toEqual([
+      { name: "Eating out", where: "Budget", before: 3500, during: 500, paused: false },
+      { name: "Emergency fund", where: "Budget", before: 5000, during: 0, paused: true },
+      { name: "Netflix", where: "Bill", before: 1100, during: 0, paused: true },
+      { name: "Shopping", where: "Budget", before: 2000, during: null, paused: false },
+    ]);
   });
 });

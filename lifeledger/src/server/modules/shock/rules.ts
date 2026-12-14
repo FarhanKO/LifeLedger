@@ -183,6 +183,20 @@ export function recoveryPlan(payments: Payment[]) {
   };
 }
 
+/**
+ * One paused or trimmed payment, saved on the recovery plan so it can be put back (amounts in taka).
+ * `keep` is what the emergency budget left it at; plans saved before it existed only know the old amount.
+ */
+export type SavedItem = { source: "LINE" | "BILL"; id: string; name: string; planned: number; keep?: number };
+
+/** What Recovery Mode changed, one row per item: the normal amount and the amount while the plan is on (null = not known). */
+export function recoveryChanges(saved: SavedItem[]) {
+  return saved.map((s) => {
+    const during = s.keep ?? (s.source === "BILL" ? 0 : null); // a bill can only be paused
+    return { name: s.name, where: s.source === "BILL" ? ("Bill" as const) : ("Budget" as const), before: s.planned, during, paused: during === 0 };
+  });
+}
+
 /** A four-week checklist built from the suggested cuts and the shocks. */
 export function weeklyChecklist(plan: ReturnType<typeof recoveryPlan>, shocks: Shock[], preShockText: string) {
   const tasks: { week: number; title: string }[] = [];

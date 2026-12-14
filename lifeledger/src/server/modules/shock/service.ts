@@ -10,7 +10,7 @@ import * as bills from "@/server/modules/bills/service";
 import * as budget from "@/server/modules/budget/service";
 import * as emergency from "@/server/modules/emergency/service";
 import * as onboarding from "@/server/modules/onboarding/service";
-import { goalImpact, recoveryPlan, recoveryProgress, sensitivity, simulate, tierOf, weeklyChecklist, type Payment, type Shock } from "./rules";
+import { goalImpact, recoveryChanges, recoveryPlan, recoveryProgress, sensitivity, simulate, tierOf, weeklyChecklist, type Payment, type SavedItem, type Shock } from "./rules";
 import type { REAL_EVENTS } from "./schemas";
 
 const MAX_SCENARIOS = 3;
@@ -184,8 +184,6 @@ export async function compare(userId: string, ids: string[]) {
 
 // ── Recovery Mode ──
 
-type SavedItem = { source: "LINE" | "BILL"; id: string; name: string; planned: number };
-
 function recoveryDto(p: RecoveryPlan & { tasks: RecoveryTask[] }, current: Paisa) {
   const progress = recoveryProgress(p.preShockLiquid, p.lowestLiquid, current);
   const done = p.tasks.filter((t) => t.done).length;
@@ -201,6 +199,14 @@ function recoveryDto(p: RecoveryPlan & { tasks: RecoveryTask[] }, current: Paisa
         ? "Savings are back at their pre-shock level. You can restore your normal plan."
         : `${formatBDT(progress.toGo)} to go until your savings are back at ${formatBDT(p.preShockLiquid)}.`,
     paused: (p.savedLines as SavedItem[]).map((s) => s.name),
+    statusText: p.status === "ACTIVE" ? "On" : p.status === "RESTORED" ? "Ended · savings recovered" : "Turned off · changes undone",
+    budgetMonthText: p.budgetMonth ? fmtMonth(new Date(`${p.budgetMonth}-01T00:00:00Z`)) : null,
+    // What the plan changed: normal amount → amount while Recovery Mode is on (put back when it ends).
+    changes: recoveryChanges(p.savedLines as SavedItem[]).map((c) => ({
+      name: c.name, where: c.where, paused: c.paused,
+      beforeText: formatBDT(tk(c.before)),
+      duringText: c.during === null ? "trimmed" : c.paused ? "paused" : formatBDT(tk(c.during)),
+    })),
     tasksDone: done, tasksTotal: p.tasks.length,
     weeks: [1, 2, 3, 4].map((w) => ({ week: w, tasks: p.tasks.filter((t) => t.week === w).map((t) => ({ id: t.id, title: t.title, done: t.done })) })),
   };
@@ -216,6 +222,14 @@ export async function recoveryStatus(userId: string) {
     p.lowestLiquid = current;
   }
   return recoveryDto(p, current);
+}
+
+/** Every recovery plan that has ended, newest first — so the user can still see what each one changed. */
+export async function recoveryHistory(userId: string) {
+  const plans = await prisma.recoveryPlan.findMany({ where: { userId, status: { not: "ACTIVE" } }, orderBy: { startedAt: "desc" }, include: { tasks: { orderBy: { sortOrder: "asc" } } } });
+  if (!plans.length) return [];
+  const current = (await emergency.simulationBase(userId)).liquid;
+  return plans.map((p) => recoveryDto(p, current));
 }
 
 /** Activate Recovery Mode: apply the emergency budget, pause Tier 3 bills and create the weekly checklist. */
@@ -235,7 +249,7 @@ export async function activateRecovery(userId: string, input: { scenarioId?: str
   await bills.setBillsActive(userId, billCuts.map((c) => c.id), false);
 
   // 2. Remember the normal plan (to put back later) and create the checklist.
-  const savedLines: SavedItem[] = plan.cuts.map((c) => ({ source: c.source, id: c.id, name: c.name, planned: toTaka(c.amount) }));
+  const savedLines: SavedItem[] = plan.cuts.map((c) => ({ source: c.source, id: c.id, name: c.name, planned: toTaka(c.amount), keep: toTaka(c.keep) }));
   const tasks = weeklyChecklist(plan, shocks, formatBDT(liquid));
   await prisma.recoveryPlan.create({
     data: {
@@ -273,7 +287,7 @@ export async function restore(userId: string, id: string) {
   return recoveryStatus(userId);
 }
 
-/** End Recovery Mode early (the normal plan is put back too). */
+/** Turn Recovery Mode off early and undo its changes (the normal plan is put back; the plan stays in the history). */
 export async function stopRecovery(userId: string, id: string) {
   const p = await findPlan(userId, id);
   await putBack(userId, p);

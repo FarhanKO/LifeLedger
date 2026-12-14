@@ -144,7 +144,7 @@ export function ShockResults({ results: r, scenarioId, recoveryActive }: { resul
         {error && <p className="mt-3 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           {recoveryActive ? (
-            <Chip tone="amber" dot>Recovery Mode is on — see the checklist above</Chip>
+            <Chip tone="amber" dot>Recovery Mode is on — turn it off or undo it above</Chip>
           ) : (
             <Button variant="primary" size="sm" icon="shield" disabled={!scenarioId} onClick={activate} title={scenarioId ? "" : "Save the scenario first"}>Activate Recovery Mode</Button>
           )}
