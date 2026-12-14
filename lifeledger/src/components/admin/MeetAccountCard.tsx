@@ -18,8 +18,8 @@ export function MeetAccountCard({ status }: { status: { connected: boolean; acco
   }
   return (
     <Card>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><Icon name="video" size={18} />Google Meet for sessions</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Icon name="video" size={18} className="shrink-0" />Google Meet for sessions</h2>
         <Chip tone={status.connected ? "green" : "amber"} dot>{status.connected ? "Connected" : "Not connected"}</Chip>
       </div>
       <p className="text-xs text-secondary">

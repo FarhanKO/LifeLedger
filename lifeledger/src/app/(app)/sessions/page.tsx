@@ -69,7 +69,8 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <div className="space-y-4">
           {["CONFIRMED", "COMPLETED"].includes(d.status) && <ActionPlan plan={d.actionPlan} counsellor={d.counsellor} editable />}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Side by side on tablets and wide screens; stacked at 1024–1279 px, where this column is narrow. */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <UserCallCard d={d} />
             <Card>
               <p className="flex items-center gap-3 font-semibold">
