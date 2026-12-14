@@ -26,7 +26,7 @@ type NewsDataResponse = {
 export async function fetchLatestNews(): Promise<RawArticle[]> {
   if (newsMode() === "mock") return MOCK_NEWS;
   const params = new URLSearchParams({ apikey: process.env.NEWSDATA_API_KEY ?? "", country: "bd", category: "business", language: "en" });
-  const res = await fetch(`https://newsdata.io/api/1/latest?${params}`, { cache: "no-store" });
+  const res = await fetch(`https://newsdata.io/api/1/latest?${params}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   const body = (await res.json()) as NewsDataResponse;
   if (!res.ok || body.status !== "success" || !body.results) throw new Error(`NewsData.io ${res.status}: ${body.results_message ?? "request failed"}`);
   return body.results

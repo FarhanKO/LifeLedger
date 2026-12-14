@@ -15,11 +15,11 @@ const STYLES: Record<Variant, string> = {
   "outline-light": "border border-white/45 text-white hover:bg-white/10",
 };
 
-/** Log in and sign up open as a pop-up over the homepage (see AuthPopup), so these links only add ?auth=… */
+/** The log in and sign up pages (counsellor: sign-up with "I am a counsellor" already chosen). */
 export const AUTH = {
-  login: "/?auth=login",
-  signup: "/?auth=signup",
-  counsellor: "/?auth=signup&role=counsellor",
+  login: "/login",
+  signup: "/signup",
+  counsellor: "/signup?role=counsellor",
 };
 
 /** The homepage sections, for the top bar, its phone menu and the footer. */
@@ -37,7 +37,7 @@ export const h2 = "text-[clamp(2rem,3.6vw,2.875rem)] font-bold leading-[1.08] tr
 
 /** Shared look for the big homepage buttons (also used by plain <button>s such as the sign-up role picker). */
 export const ctaClass =
-  "inline-flex h-[52px] items-center justify-center gap-2.5 rounded-[16px] px-6 text-[15px] font-semibold transition-[background-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue";
+  "inline-flex h-[52px] items-center justify-center gap-2.5 rounded-[16px] px-6 text-[15px] font-semibold transition-[background-color,scale] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue";
 
 export function CtaLink({ id, href, hint, children, variant = "primary", icon, className }: {
   id: string; // unique on the page; the hint gets `${id}-hint`
@@ -51,8 +51,7 @@ export function CtaLink({ id, href, hint, children, variant = "primary", icon, c
   const onDark = variant === "light" || variant === "outline-light";
   return (
     <div className={cx("flex flex-col gap-2.5", className)}>
-      {/* scroll={false}: opening the pop-up must not jump the page back to the top */}
-      <Link href={href} scroll={!href.startsWith("/?auth")} aria-describedby={`${id}-hint`} className={cx(ctaClass, STYLES[variant])}>
+      <Link href={href} aria-describedby={`${id}-hint`} className={cx(ctaClass, STYLES[variant])}>
         {icon && <Icon name={icon} size={18} />}
         {children}
       </Link>

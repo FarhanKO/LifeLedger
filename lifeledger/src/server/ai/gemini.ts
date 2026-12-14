@@ -10,6 +10,7 @@ export async function generate(system: string, turns: Turn[]): Promise<string> {
   const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000), // never let a stalled upstream hang the request
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },

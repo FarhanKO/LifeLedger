@@ -57,6 +57,7 @@ async function accessToken(link: CalendarLink): Promise<string> {
   if (!link.refreshToken) throw new Error("Google Calendar is not connected (no refresh token)");
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     body: new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID ?? "",
       client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
@@ -85,18 +86,19 @@ const googleCalendar: CalendarAdapter = {
       reminders: { useDefault: false, overrides: reminders(link) },
     });
     if (ev.externalId) {
-      const res = await fetch(`${GOOGLE_EVENTS}/${ev.externalId}`, { method: "PUT", headers, body });
+      const res = await fetch(`${GOOGLE_EVENTS}/${ev.externalId}`, { method: "PUT", headers, body, signal: AbortSignal.timeout(15_000) });
       if (res.ok) return ev.externalId;
       if (res.status !== 404 && res.status !== 410) throw new Error(`Google Calendar update failed (${res.status})`);
       // The user deleted it in Google → fall through and create it again.
     }
-    const res = await fetch(GOOGLE_EVENTS, { method: "POST", headers, body });
+    const res = await fetch(GOOGLE_EVENTS, { method: "POST", headers, body, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`Google Calendar create failed (${res.status})`);
     return ((await res.json()) as { id: string }).id;
   },
   async remove(link, externalId) {
     const res = await fetch(`${GOOGLE_EVENTS}/${externalId}`, {
       method: "DELETE",
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${await accessToken(link)}` },
     });
     if (!res.ok && res.status !== 404 && res.status !== 410) throw new Error(`Google Calendar delete failed (${res.status})`);
@@ -129,6 +131,7 @@ export function googleAuthUrl(state: string): string {
 export async function exchangeGoogleCode(code: string) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     body: new URLSearchParams({
       code,
       client_id: process.env.GOOGLE_CLIENT_ID ?? "",
@@ -161,6 +164,7 @@ export async function createMeeting(
   if (host && host.mode === "google") {
     const res = await fetch(`${GOOGLE_EVENTS}?conferenceDataVersion=1&sendUpdates=all`, {
       method: "POST",
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${await accessToken(host)}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         summary: ev.title,

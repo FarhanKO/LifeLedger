@@ -2,8 +2,8 @@
 // Detectors run daily (cron) and in real time after each new transaction. Each risk is stored once (dedupe key);
 // critical ones are also emailed and pushed, except during the user's quiet hours (held, then sent).
 import { ApiError, notFound } from "@/server/core/http";
-import { formatBDT, toPaisa } from "@/server/core/money";
-import { addDays, daysInMonth, dhakaDay, fmtDay, monthKey, monthRange, now, today } from "@/server/core/time";
+import { formatBDT, takaToPaisa } from "@/server/core/money";
+import { addDays, daysInMonth, dhakaClock, dhakaDay, fmtDay, monthKey, monthRange, now, today } from "@/server/core/time";
 import { prisma } from "@/server/infra/db";
 import { emailMode, sendEmail, verifyWebhook } from "@/server/infra/email";
 import { pushMode, sendPush, vapidPublicKey } from "@/server/infra/push";
@@ -24,11 +24,6 @@ async function prefs(userId: string) {
   return prisma.alertPreference.upsert({ where: { userId }, create: { userId }, update: {} });
 }
 
-/** Dhaka clock time "HH:MM" of an instant (quiet hours are in Dhaka time). */
-function dhakaTime(instant: Date) {
-  return new Date(instant.getTime() + 6 * 3600 * 1000).toISOString().slice(11, 16);
-}
-
 // ── Detecting ──
 
 /** The month's budget vs the plan. Rent, bills, EMI and savings count once; only day-to-day lines are projected. */
@@ -38,11 +33,10 @@ async function budgetCheck(userId: string, month: string, t: Date): Promise<Draf
   const lines = b.groups.flatMap((g) => g.lines);
   // Day-to-day lines: the unlocked essentials (group 2: groceries, transport) and discretionary (group 6).
   const once = lines.filter((l) => l.locked || (l.groupNo !== 2 && l.groupNo !== 6));
-  const paisa = (taka: number) => toPaisa(taka.toFixed(2));
-  const fixed = once.reduce((sum, l) => sum + paisa(Math.max(l.planned, l.spent)), 0n);
-  const daily = paisa(b.spent) - once.reduce((sum, l) => sum + paisa(l.spent), 0n); // includes spending outside any line
+  const fixed = once.reduce((sum, l) => sum + takaToPaisa(Math.max(l.planned, l.spent)), 0n);
+  const daily = takaToPaisa(b.spent) - once.reduce((sum, l) => sum + takaToPaisa(l.spent), 0n); // includes spending outside any line
   const { start } = monthRange(month);
-  return budgetOverrun({ planned: paisa(b.planned), spent: paisa(b.spent), fixed, daily, dayOfMonth: t.getUTCDate(), daysInMonth: daysInMonth(start.getUTCFullYear(), start.getUTCMonth()), month });
+  return budgetOverrun({ planned: takaToPaisa(b.planned), spent: takaToPaisa(b.spent), fixed, daily, dayOfMonth: t.getUTCDate(), daysInMonth: daysInMonth(start.getUTCFullYear(), start.getUTCMonth()), month });
 }
 
 /** Run every detector for one user. Returns the drafts that apply right now. */
@@ -54,7 +48,7 @@ async function detect(userId: string): Promise<Draft[]> {
 
   drafts.push(await budgetCheck(userId, month, t));
   const [upcoming, wallets] = await Promise.all([bills.upcoming(userId, p.shortageDays), tracker.walletTotal(userId)]);
-  drafts.push(cashShortage({ billsDue: toPaisa(upcoming.total.toFixed(2)), available: wallets.total, days: p.shortageDays, day: month + "-" + String(t.getUTCDate()).padStart(2, "0") }));
+  drafts.push(cashShortage({ billsDue: takaToPaisa(upcoming.total), available: wallets.total, days: p.shortageDays, day: month + "-" + String(t.getUTCDate()).padStart(2, "0") }));
 
   const plan = await onboarding.planningInputs(userId);
   if (plan) {
@@ -113,6 +107,11 @@ export async function checkTransaction(userId: string, transactionId: string) {
   return raise(userId, drafts.filter((d): d is Draft => d !== null && !p.mutedKinds.includes(d.kind)));
 }
 
+/** A deleted transaction no longer needs its "large transaction" alert (called from the event bus on delete). */
+export async function forgetTransaction(userId: string, transactionId: string) {
+  await prisma.alert.deleteMany({ where: { userId, dedupeKey: `LARGE_TX|${transactionId}` } });
+}
+
 // ── Delivering ──
 
 function emailBody(title: string, body: string, link: string, linkLabel: string) {
@@ -129,7 +128,7 @@ async function deliver(userId: string, alertId: string) {
     prefs(userId), prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } }),
     prisma.alert.findUniqueOrThrow({ where: { id: alertId } }), prisma.pushSubscription.findMany({ where: { userId } }),
   ]);
-  const quiet = inQuietHours(dhakaTime(now()), p.quietStart, p.quietEnd);
+  const quiet = inQuietHours(dhakaClock(now()), p.quietStart, p.quietEnd);
   const body = emailBody(alert.title, alert.body, alert.link, alert.linkLabel);
   if (p.email) {
     if (quiet) {
@@ -176,7 +175,7 @@ export async function releaseHeld() {
   let sent = 0;
   for (const d of held) {
     const p = d.user.alertPreference;
-    if (p && inQuietHours(dhakaTime(now()), p.quietStart, p.quietEnd)) continue;
+    if (p && inQuietHours(dhakaClock(now()), p.quietStart, p.quietEnd)) continue;
     if (d.channel === "EMAIL") {
       const alert = d.alertId ? await prisma.alert.findUnique({ where: { id: d.alertId } }) : null;
       const body = alert ? emailBody(alert.title, alert.body, alert.link, alert.linkLabel) : { text: d.body, html: `<pre>${d.body}</pre>` };

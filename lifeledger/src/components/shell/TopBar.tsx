@@ -1,5 +1,7 @@
 // Top bar from Figma: search pill, Simple/Detailed switch, date, "Ask LifeLedger AI", bell, avatar.
+// The search pill submits to /transactions?q=… (a GET form, so it also works before JavaScript loads).
 import { cookies } from "next/headers";
+import Form from "next/form";
 import Link from "next/link";
 import { AlertBell } from "@/components/alerts/AlertBell";
 import { Icon } from "@/components/ui/Icon";
@@ -13,10 +15,15 @@ export async function TopBar({ search, initials }: { search: string; initials: s
   const isUser = session?.role === "USER";
   return (
     <div className="flex items-center gap-4">
-      <label className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-card px-5 text-sm text-secondary lg:max-w-[420px]">
-        <Icon name="search" size={19} />
-        <input className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder={search} aria-label="Search" />
-      </label>
+      {/* Searching is for money users; counsellors and admins have no transactions to search. */}
+      {isUser ? (
+        <Form action="/transactions" role="search" className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-card px-5 text-sm text-secondary lg:max-w-[420px]">
+          <Icon name="search" size={19} />
+          <input name="q" type="search" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder={search} aria-label="Search transactions" />
+        </Form>
+      ) : (
+        <span className="flex-1" />
+      )}
       <ViewToggle className="sm:ml-auto lg:ml-0" />
       <div className="hidden items-center gap-4 sm:flex lg:ml-auto">
         <span className="text-[13px] text-secondary">{fmtLong(today())}</span>

@@ -3,7 +3,7 @@
 import type { Counsellor } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, toPaisa, type Paisa } from "@/server/core/money";
-import { addDays, dhakaDay, dhakaStart, now, parseYmd, today, ymd } from "@/server/core/time";
+import { addDays, dhakaClock, dhakaDay, dhakaStart, now, parseYmd, today, ymd } from "@/server/core/time";
 import { prisma } from "@/server/infra/db";
 import * as emergency from "@/server/modules/emergency/service";
 import * as onboarding from "@/server/modules/onboarding/service";
@@ -273,9 +273,7 @@ export async function removeAvailability(userId: string, id: string) {
   await prisma.availabilityRule.delete({ where: { id } });
   const open = await prisma.counsellorSlot.findMany({ where: { counsellorId: c.id, status: "OPEN", startsAt: { gt: now() } } });
   const gone = open.filter((s) => {
-    const local = new Date(s.startsAt.getTime() + 6 * 3600 * 1000);
-    const hhmm = `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}`;
-    return local.getUTCDay() === rule.weekday && hhmm === rule.time;
+    return dhakaDay(s.startsAt).getUTCDay() === rule.weekday && dhakaClock(s.startsAt) === rule.time;
   });
   await prisma.counsellorSlot.deleteMany({ where: { id: { in: gone.map((s) => s.id) } } });
   return myListing(userId);

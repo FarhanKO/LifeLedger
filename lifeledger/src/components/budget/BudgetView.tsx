@@ -5,10 +5,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
+import { formatTaka } from "@/server/core/money";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
-import { Button, Card, Chip, cx } from "@/components/ui/primitives";
+import { Button, Card, Chip, Notice, cx } from "@/components/ui/primitives";
 import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
+import { useAction } from "@/components/ui/useAction";
 import { BudgetSide } from "./BudgetSide";
 import type { Budget, Line, Preview, WalletOption } from "./types";
 
@@ -18,9 +20,8 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
   const [error, setError] = useState("");
   // Which priority groups are open. Detailed view opens all of them; Simple view starts with all closed.
   const [openGroups, setOpenGroups] = useViewState((mode) => new Set<number>(mode === "detailed" ? b.groups.map((g) => g.no) : []));
-  const [groupsRef, captureGroups] = useHeightTransition<HTMLDivElement>(openGroups); // opening a group slides the list longer
+  const groupsRef = useHeightTransition<HTMLDivElement>(openGroups); // opening a group slides the list longer
   function toggleGroup(no: number) {
-    captureGroups();
     const next = new Set(openGroups);
     if (next.has(no)) next.delete(no); else next.add(no);
     setOpenGroups(next);
@@ -129,7 +130,7 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
 }
 
 /** Group totals are added up here from the lines, so they are shown as plain taka with lakh grouping (৳1,23,456). */
-const taka = (n: number) => `৳${Math.round(n).toLocaleString("en-IN")}`;
+const taka = (n: number) => formatTaka(Math.round(n));
 
 function Kpi({ label, value, sub, chip, warn }: { label: string; value: string; sub?: string; chip?: string; warn?: boolean }) {
   return (
@@ -172,40 +173,34 @@ function LineModal({ month, line, onClose }: { month: string; line: Line; onClos
 
 /** Rebuild the plan with another life-stage template (locked lines stay locked). */
 function TemplatePicker({ month, current, templates }: { month: string; current: string; templates: string[] }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  async function change(template: string) {
+  const { run, busy, error } = useAction();
+  function change(template: string) {
     if (template === current || !confirm(`Rebuild this month's plan with the ${template} template? Your locked lines stay locked.`)) return;
-    setBusy(true);
-    try {
-      await api(`/api/budgets/${month}/regenerate`, { body: { template } });
-      router.refresh();
-    } catch (e) {
-      alert((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    run(() => api(`/api/budgets/${month}/regenerate`, { body: { template } }));
   }
   return (
-    <label className="flex h-6 items-center gap-1 rounded-full bg-white px-2.5 text-xs font-medium text-nav">
-      Template
-      <select value={current} disabled={busy} onChange={(e) => change(e.target.value)} className="bg-transparent font-semibold text-primary outline-none" aria-label="Budget template">
-        {templates.map((t) => <option key={t}>{t}</option>)}
-      </select>
-    </label>
+    <>
+      <label className="flex h-6 items-center gap-1 rounded-full bg-white px-2.5 text-xs font-medium text-nav">
+        Template
+        <select value={current} disabled={busy} onChange={(e) => change(e.target.value)} className="bg-transparent font-semibold text-primary outline-none" aria-label="Budget template">
+          {templates.map((t) => <option key={t}>{t}</option>)}
+        </select>
+      </label>
+      {error && <span role="alert" className="text-xs text-red">{error}</span>}
+    </>
   );
 }
 
 function PlanFooter({ month }: { month: string }) {
-  const router = useRouter();
-  async function remove() {
+  const { run, busy, error } = useAction();
+  function remove() {
     if (!confirm("Delete this month's plan? Your transactions are not touched.")) return;
-    await api(`/api/budgets/${month}`, { method: "DELETE" }).catch((e) => alert(e.message));
-    router.refresh();
+    run(() => api(`/api/budgets/${month}`, { method: "DELETE" }));
   }
   return (
-    <div className="mt-4 flex justify-end border-t border-line pt-3">
-      <button onClick={remove} className="flex items-center gap-1.5 text-xs font-medium text-secondary hover:text-red"><Icon name="trash" size={14} />Delete this plan</button>
+    <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
+      {error && <Notice className="mr-auto">{error}</Notice>}
+      <button onClick={remove} disabled={busy} className="flex items-center gap-1.5 text-xs font-medium text-secondary hover:text-red"><Icon name="trash" size={14} />Delete this plan</button>
     </div>
   );
 }

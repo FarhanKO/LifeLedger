@@ -6,8 +6,9 @@ import { addDays, monthKey, monthRange, today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as tracker from "@/server/modules/tracker/service";
 
-export default async function TransactionsPage() {
+export default async function TransactionsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const user = await pageUser();
+  const { q = "" } = await searchParams; // from the top-bar search
   const month = monthKey(today());
   const { start, end } = monthRange(month);
   const range = { from: ymd(start), to: ymd(addDays(end, -1)) };
@@ -23,6 +24,8 @@ export default async function TransactionsPage() {
     <>
       <TopBar search="Search transactions, payees, notes…" initials={initials(user.name)} />
       <TransactionsView
+        key={q} // a new search from the top bar starts the filters afresh
+        initialQuery={q}
         wallets={wallets}
         summary={summary}
         transactions={list}

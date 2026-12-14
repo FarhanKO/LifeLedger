@@ -6,7 +6,8 @@ import { useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
-import { Button, Card, Chip, cx } from "@/components/ui/primitives";
+import { Button, Card, Chip, Notice, cx } from "@/components/ui/primitives";
+import { useAction } from "@/components/ui/useAction";
 import type { Festival, FestivalTemplate, WalletOption } from "./types";
 
 const SHARE_BG: Record<string, string> = { ink: "bg-ink", blue: "bg-blue", violet: "bg-violet", amber: "bg-amber", green: "bg-green" };
@@ -37,12 +38,11 @@ export function FestivalShield({ festivals, templates, wallets }: { festivals: F
 }
 
 function FestivalCard({ festival: f, wallets }: { festival: Festival; wallets: WalletOption[] }) {
-  const router = useRouter();
   const [modal, setModal] = useState<"bonus" | "top-up" | "split" | null>(null);
-  async function remove() {
+  const { run, busy, error } = useAction();
+  function remove() {
     if (!confirm(`Delete ${f.name}? Bonus and top-up entries stay in Transactions.`)) return;
-    await api(`/api/festivals/${f.id}`, { method: "DELETE" }).catch((e) => alert(e.message));
-    router.refresh();
+    run(() => api(`/api/festivals/${f.id}`, { method: "DELETE" }));
   }
   return (
     <Card hero>
@@ -71,8 +71,9 @@ function FestivalCard({ festival: f, wallets }: { festival: Festival; wallets: W
         <Button size="sm" variant="primary" icon="gift" onClick={() => setModal("bonus")}>Add bonus</Button>
         <Button size="sm" icon="plus" onClick={() => setModal("top-up")}>Top up</Button>
         <Button size="sm" variant="ghost" icon="pencil" onClick={() => setModal("split")}>Edit split</Button>
-        <Button size="sm" variant="ghost" icon="trash" onClick={remove} aria-label={`Delete ${f.name}`}>Delete</Button>
+        <Button size="sm" variant="ghost" icon="trash" onClick={remove} disabled={busy} aria-label={`Delete ${f.name}`}>Delete</Button>
       </div>
+      {error && <Notice className="mt-3">{error}</Notice>}
       {(modal === "bonus" || modal === "top-up") && <MoneyModal festival={f} kind={modal} wallets={wallets} onClose={() => setModal(null)} />}
       {modal === "split" && <SplitModal festival={f} onClose={() => setModal(null)} />}
     </Card>

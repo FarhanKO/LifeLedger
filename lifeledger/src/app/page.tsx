@@ -1,9 +1,7 @@
 // Public homepage. Visitors without a session see it; logged-in people never do, because the proxy sends
 // them straight to their own home (/dashboard, /counsellor or /admin).
-// Every "Log in" / "Create free account" button opens the pop-up here (?auth=login or ?auth=signup).
+// "Log in" and "Create free account" go to the /login and /signup pages.
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { AuthPopup } from "@/components/landing/AuthPopup";
 import { Counsellors } from "@/components/landing/Counsellors";
 import { Faq, FinalCta, Footer, Privacy } from "@/components/landing/Closing";
 import { Features } from "@/components/landing/Features";
@@ -13,7 +11,6 @@ import { Intro } from "@/components/landing/Intro";
 import { LifeStages } from "@/components/landing/LifeStages";
 import { Nav } from "@/components/landing/Nav";
 import { RunwayCalculator } from "@/components/landing/RunwayCalculator";
-import { ssoMode } from "@/server/infra/sso";
 import * as counsellors from "@/server/modules/counsellors/service";
 
 export const metadata: Metadata = {
@@ -51,10 +48,6 @@ export default async function HomePage() {
         <FinalCta />
       </main>
       <Footer />
-      {/* Suspense: the pop-up reads the address (?auth=…), which is only known in the browser */}
-      <Suspense>
-        <AuthPopup google={ssoMode() !== "off"} />
-      </Suspense>
     </div>
   );
 }

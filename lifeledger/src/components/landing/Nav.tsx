@@ -43,12 +43,12 @@ export function Nav() {
 
         <div className="ml-auto flex items-center gap-2">
           <Tip id="nav-login-tip" text="Already have an account? Log in to open your dashboard. Counsellors go to their workspace and admins to the admin panel.">
-            <Link href={AUTH.login} scroll={false} aria-describedby="nav-login-tip" className="hidden h-11 items-center rounded-[14px] px-4 text-[15px] font-semibold text-primary hover:bg-card sm:inline-flex">
+            <Link href={AUTH.login} aria-describedby="nav-login-tip" className="hidden h-11 items-center rounded-[14px] px-4 text-[15px] font-semibold text-primary hover:bg-card sm:inline-flex">
               Log in
             </Link>
           </Tip>
           <Tip id="nav-signup-tip" text="New here? Make a free account with your name, email and a password. Then answer a few short questions so your plan fits your life (about 2 minutes).">
-            <Link href={AUTH.signup} scroll={false} aria-describedby="nav-signup-tip" className="hidden h-11 items-center gap-2 rounded-[14px] bg-ink px-4 text-[15px] font-semibold text-white hover:bg-black sm:inline-flex">
+            <Link href={AUTH.signup} aria-describedby="nav-signup-tip" className="hidden h-11 items-center gap-2 rounded-[14px] bg-ink px-4 text-[15px] font-semibold text-white hover:bg-black sm:inline-flex">
               Create free account
             </Link>
           </Tip>

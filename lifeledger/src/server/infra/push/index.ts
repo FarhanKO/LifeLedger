@@ -26,6 +26,7 @@ export async function sendPush(endpoint: string): Promise<{ status: number; mode
     .sign(await signingKey());
   const res = await fetch(endpoint, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `vapid t=${jwt}, k=${vapidPublicKey()}`, TTL: "3600", Urgency: "high", "Content-Length": "0" },
   });
   return { status: res.status, mode: "live" };

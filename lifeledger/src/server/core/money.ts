@@ -14,6 +14,11 @@ export function toPaisa(taka: number | string): Paisa {
   return negative ? -paisa : paisa;
 }
 
+/** A taka number from JSON or a DTO (e.g. 1420.5) → paisa. Rounds to 2 decimals first so 0.1 + 0.2 can't break it. */
+export function takaToPaisa(taka: number): Paisa {
+  return toPaisa(taka.toFixed(2));
+}
+
 /** Paisa → taka as a JS number. Only used at the edge (JSON responses, chart values). */
 export function toTaka(p: Paisa): number {
   return Number(p) / 100;
@@ -40,7 +45,7 @@ export function formatBDT(p: Paisa, opts: { sign?: boolean } = {}): string {
 
 /** Same as formatBDT but for a taka number (used by client components that got JSON). */
 export function formatTaka(taka: number, opts: { sign?: boolean } = {}): string {
-  return formatBDT(toPaisa(taka.toFixed(2)), opts);
+  return formatBDT(takaToPaisa(taka), opts);
 }
 
 /** Short chart label: 13911000n → "1.39L", 5000000n → "50k". */

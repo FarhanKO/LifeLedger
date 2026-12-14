@@ -66,9 +66,10 @@ export async function getBudget(userId: string, month: string) {
   const catchUps = await listCatchUps(userId);
   // Needs and contracts: fixed obligations, essentials, debt and locked savings contracts (a DPS).
   const needs = sumPaisa(b.lines.filter((l) => [1, 2, 4].includes(l.groupNo) || (l.groupNo === 3 && l.locked)).map((l) => l.planned));
+  const stored = new Map(b.lines.map((x) => [x.id, x])); // id → stored line (icon, note), one lookup per line
   const lineDto = (l: (typeof lines)[number]) => ({
-    id: l.id, groupNo: l.groupNo, name: l.name, icon: b.lines.find((x) => x.id === l.id)!.icon, kind: l.kind, categoryName: l.categoryName,
-    locked: l.locked, note: b.lines.find((x) => x.id === l.id)!.note,
+    id: l.id, groupNo: l.groupNo, name: l.name, icon: stored.get(l.id)!.icon, kind: l.kind, categoryName: l.categoryName,
+    locked: l.locked, note: stored.get(l.id)!.note,
     planned: toTaka(l.planned), plannedText: formatBDT(l.planned), spent: toTaka(l.spent), spentText: formatBDT(l.spent),
     percent: l.planned > 0n ? Math.round((Number(l.spent) / Number(l.planned)) * 100) : l.spent > 0n ? 100 : 0, state: lineState(l),
   });

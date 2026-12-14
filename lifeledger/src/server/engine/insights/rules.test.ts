@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPaisa } from "@/server/core/money";
-import { billJump, newsTopic, rank, rankNews, safeToSpend, weight } from "./rules";
+import { billJump, newsRefreshWait, newsTopic, rank, rankNews, safeToSpend, weight } from "./rules";
 
 const tk = (n: number) => toPaisa(n);
 
@@ -46,5 +46,13 @@ describe("News & reads", () => {
     expect(ranked.map((r) => r.id)).toEqual(["new-loan", "old-loan", "prices"]);
     expect(ranked[0].why).toBe("You have a loan");
     expect(ranked[2].why).toBeNull();
+  });
+
+  it("lets the news be refreshed again only 30 minutes after the last fetch", () => {
+    const fetched = new Date("2026-12-15T10:00:00Z");
+    expect(newsRefreshWait(null, fetched)).toBe(0); // never fetched → go ahead
+    expect(newsRefreshWait(fetched, new Date("2026-12-15T10:05:00Z"))).toBe(25);
+    expect(newsRefreshWait(fetched, new Date("2026-12-15T10:29:30Z"))).toBe(1); // part of a minute counts as one
+    expect(newsRefreshWait(fetched, new Date("2026-12-15T10:30:00Z"))).toBe(0);
   });
 });

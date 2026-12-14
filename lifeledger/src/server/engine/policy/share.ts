@@ -3,7 +3,7 @@
 // This lives in the engine layer because it reads several modules (tracker, budget, emergency fund,
 // assessment, simulations) on the user's behalf.
 import type { TokenUser } from "@/server/core/token";
-import { formatBDT, toPaisa } from "@/server/core/money";
+import { formatBDT, takaToPaisa } from "@/server/core/money";
 import { monthKey, today } from "@/server/core/time";
 import * as budget from "@/server/modules/budget/service";
 import * as consultations from "@/server/modules/consultations/service";
@@ -12,7 +12,6 @@ import * as onboarding from "@/server/modules/onboarding/service";
 import * as shock from "@/server/modules/shock/service";
 import * as tracker from "@/server/modules/tracker/service";
 
-const tk = (n: number) => toPaisa(n.toFixed(2));
 
 /** The read-only summary of only the shared sections; writes one access-log row per view. */
 export async function sharedSummary(user: TokenUser, grantId: string) {
@@ -41,7 +40,7 @@ export async function sharedSummary(user: TokenUser, grantId: string) {
       month: plan.monthLabel, template: plan.template, plannedText: plan.plannedText, spentText: plan.spentText, overText: plan.overText, dailyAllowanceText: plan.dailyAllowanceText,
       groups: plan.groups.map((gr) => ({ name: gr.name, lines: gr.lines.map((l) => ({ name: l.name, plannedText: l.plannedText, spentText: l.spentText, state: l.state })) })),
     },
-    debts: answers && answers.answers.debts.map((d) => ({ name: d.name, balanceText: formatBDT(tk(d.balance)), ratePct: d.ratePct, emiText: formatBDT(tk(d.emi)) })),
+    debts: answers && answers.answers.debts.map((d) => ({ name: d.name, balanceText: formatBDT(takaToPaisa(d.balance)), ratePct: d.ratePct, emiText: formatBDT(takaToPaisa(d.emi)) })),
     emergencyFund: fund && {
       targetText: fund.targetText, savedText: fund.savedText, savedPercent: fund.savedPercent, gapText: fund.gapText, monthlyNeededText: fund.monthlyNeededText,
       score: score ? `${score.score} · ${score.band.name}` : null,

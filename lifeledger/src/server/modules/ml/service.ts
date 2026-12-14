@@ -5,7 +5,7 @@
 //           the chance of spending more than they earn, and how they compare with the 40 most similar households.
 // The models only produce numbers from data; the insights engine words them and Claude may reword them further.
 import { ApiError } from "@/server/core/http";
-import { formatBDT, toTaka } from "@/server/core/money";
+import { formatBDT, formatTaka, toTaka } from "@/server/core/money";
 import { fmtMonth, monthKey, monthRange, now, today } from "@/server/core/time";
 import * as cashflow from "@/server/modules/cashflow/service";
 import * as onboarding from "@/server/modules/onboarding/service";
@@ -17,7 +17,7 @@ import {
 } from "./rules";
 
 export const SOURCE = "Synthetic households calibrated to the BBS Household Income and Expenditure Survey 2022";
-const bdt = (taka: number) => formatBDT(BigInt(Math.round(Math.max(0, taka))) * 100n);
+const bdt = (taka: number) => formatTaka(Math.round(Math.max(0, taka)));
 const pct = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(Math.round(v * 100))}%`;
 const isTest = (householdId: number) => householdId % 5 === 0; // every fifth household is kept back for testing
 

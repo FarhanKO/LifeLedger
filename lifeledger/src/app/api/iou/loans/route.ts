@@ -4,7 +4,6 @@ import { handle, json, readJson } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import * as debt from "@/server/modules/debt/service";
 import { createLoanSchema } from "@/server/modules/debt/schemas";
-import "@/server/container"; // real-time risk check on new transactions
 
 export const POST = handle(async (req) => {
   const user = await requireUser(req);

@@ -1,7 +1,7 @@
 // Printable payment receipt for a consultation (the user who paid, or that session's counsellor).
 // Outside the app shell so it prints cleanly; "Print / Save as PDF" uses the browser's print dialog.
 import Link from "next/link";
-import { PrintButton } from "@/components/sessions/PrintButton";
+import { PrintButton } from "@/components/ui/PrintButton";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as consultations from "@/server/modules/consultations/service";
 

@@ -41,7 +41,7 @@ export function AlertSettings({ data }: { data: Data }) {
   return (
     <Card>
       <h2 className="text-lg font-semibold">Alert settings</h2>
-      <p className="mb-4 text-xs text-secondary">Also under Settings in the bell&apos;s popup</p>
+      <p className="mb-4 text-xs text-secondary">Also in Settings and under the bell&apos;s popup</p>
       <Notice tone="green" className="mb-3">{saved}</Notice>
       <AlertSettingsForm data={data} onSaved={() => setSaved("Saved. The next check uses these settings.")} />
     </Card>

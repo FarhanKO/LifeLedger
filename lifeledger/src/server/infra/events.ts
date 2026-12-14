@@ -1,21 +1,25 @@
-// In-process event bus. Modules announce what happened ("transaction.recorded", "bill.paid")
-// and other modules (budget, alerts, insights) subscribe in src/server/container.ts.
+// In-process event bus. Modules announce what happened ("transaction.recorded", "transaction.deleted")
+// and other modules (alerts) subscribe in src/server/container.ts, which src/instrumentation.ts loads at start-up.
+// A bill payment is recorded through the tracker, so it arrives here as "transaction.recorded" too.
 
 export type AppEvent =
   | { name: "transaction.recorded"; userId: string; transactionId: string }
-  | { name: "transaction.deleted"; userId: string; transactionId: string }
-  | { name: "bill.paid"; userId: string; billId: string; transactionId: string };
+  | { name: "transaction.deleted"; userId: string; transactionId: string };
 
 type Handler = (event: AppEvent) => void | Promise<void>;
 
-const handlers: Handler[] = [];
+// Listeners by name, kept on globalThis so every copy of this file (Next.js may bundle it more than once,
+// and reloads it in development) shares one registry.
+const registry = globalThis as unknown as { lifeledgerHandlers?: Map<string, Handler> };
+const handlers = (registry.lifeledgerHandlers ??= new Map());
 
-export function subscribe(handler: Handler) {
-  handlers.push(handler);
+/** Registers the listener called `name`. Registering the same name again (a reload) replaces it, never adds a copy. */
+export function subscribe(name: string, handler: Handler) {
+  handlers.set(name, handler);
 }
 
 export async function emit(event: AppEvent) {
-  for (const handler of handlers) {
+  for (const handler of handlers.values()) {
     try {
       await handler(event);
     } catch (err) {

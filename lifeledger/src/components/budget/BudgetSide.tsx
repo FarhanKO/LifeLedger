@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
-import { Button, Card, Chip, Progress } from "@/components/ui/primitives";
+import { Button, Card, Chip, Notice, Progress } from "@/components/ui/primitives";
+import { useAction } from "@/components/ui/useAction";
+import { formatTaka } from "@/server/core/money";
 import type { Budget, Preview, TradeOff, WalletOption } from "./types";
 
 export function BudgetSide({ budget: b, preview, wallets }: { budget: Budget; preview: Preview | null; wallets: WalletOption[] }) {
@@ -22,11 +24,10 @@ export function BudgetSide({ budget: b, preview, wallets }: { budget: Budget; pr
 // ── Overspend rebalancer ──
 
 function Rebalancer({ budget: b, preview }: { budget: Budget; preview: Preview | null }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  async function setMaxCut(maxCutPct: number) {
-    await api(`/api/budgets/${b.month}`, { method: "PATCH", body: { maxCutPct } }).catch((e) => alert(e.message));
-    router.refresh();
+  const { run, error } = useAction();
+  function setMaxCut(maxCutPct: number) {
+    run(() => api(`/api/budgets/${b.month}`, { method: "PATCH", body: { maxCutPct } }));
   }
   return (
     <Card>
@@ -57,6 +58,7 @@ function Rebalancer({ budget: b, preview }: { budget: Budget; preview: Preview |
           Nothing is overspent this month.{b.rebalancedAt ? " Your last rebalance is already in the plan." : ""} If a line goes over, the rebalancer trims discretionary lines first, then goals — at most {b.maxCutPct}% of a line — and never essentials or locked lines.
         </p>
       )}
+      {error && <Notice className="mt-3">{error}</Notice>}
       {open && preview && <RebalanceModal month={b.month} preview={preview} onClose={() => setOpen(false)} />}
     </Card>
   );
@@ -163,10 +165,9 @@ function SaveCatchUp({ catchUp, wallets, onClose }: { catchUp: Budget["catchUps"
 // ── Surplus rule ──
 
 function Surplus({ month, surplus }: { month: string; surplus: NonNullable<Budget["surplus"]> }) {
-  const router = useRouter();
-  async function apply() {
-    await api(`/api/budgets/${month}/surplus`, { method: "POST" }).catch((e) => alert(e.message));
-    router.refresh();
+  const { run, busy, error } = useAction();
+  function apply() {
+    run(() => api(`/api/budgets/${month}/surplus`, { method: "POST" }));
   }
   return (
     <Card hero>
@@ -177,7 +178,8 @@ function Surplus({ month, surplus }: { month: string; surplus: NonNullable<Budge
         <span className="rounded-[12px] bg-white p-2"><b className="block text-sm">{surplus.goalsText}</b>Goals</span>
         <span className="rounded-[12px] bg-white p-2"><b className="block text-sm">{surplus.personalText}</b>Personal</span>
       </div>
-      <Button variant="primary" size="sm" icon="check" className="mt-3 w-full" onClick={apply}>Add to my plan</Button>
+      <Button variant="primary" size="sm" icon="check" className="mt-3 w-full" onClick={apply} disabled={busy}>Add to my plan</Button>
+      {error && <Notice className="mt-3">{error}</Notice>}
     </Card>
   );
 }
@@ -219,7 +221,7 @@ function TradeOffCard({ budget: b }: { budget: Budget }) {
     <Card>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Trade-off</h2>
-        <span className="text-sm font-medium text-blue">−৳{cut.toLocaleString("en-IN")} / month</span>
+        <span className="text-sm font-medium text-blue">−{formatTaka(cut)} / month</span>
       </div>
       <select className={`${inputClass} mt-3 !h-9`} value={lineId} onChange={(e) => { setLineId(e.target.value); setResult(null); const l = options.find((x) => x.id === e.target.value); if (l) setCut(Math.min(cut, l.planned)); }} aria-label="Line to cut">
         {options.map((l) => <option key={l.id} value={l.id}>{l.name} · {l.plannedText}</option>)}

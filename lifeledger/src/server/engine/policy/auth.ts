@@ -1,5 +1,6 @@
 // Who is calling? Every API route starts with requireUser(req), which reads the
 // Bearer token (Postman) or the session cookie (browser) and checks the role (RBAC).
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ApiError } from "@/server/core/http";
@@ -25,8 +26,12 @@ export async function requireUser(req: Request, roles: Role[] = ["USER"]): Promi
   return user;
 }
 
-/** For server components (pages): the logged-in user's profile, or null. */
-export async function currentUser() {
+/**
+ * For server components (pages): the logged-in user's profile, or null.
+ * React's cache() runs the lookup once per request: the layout, the page and the top bar all
+ * ask for the user, but only the first call reaches the database.
+ */
+export const currentUser = cache(async () => {
   const store = await cookies();
   const session = await verifyToken(store.get(SESSION_COOKIE)?.value);
   if (!session) return null;
@@ -34,7 +39,7 @@ export async function currentUser() {
     where: { id: session.id },
     select: { id: true, name: true, email: true, role: true, lifeStage: true },
   });
-}
+});
 
 /**
  * For pages: the logged-in user's profile. The proxy only checks the token's signature, so a token
@@ -45,4 +50,14 @@ export async function pageUser() {
   const user = await currentUser();
   if (!user) redirect("/api/auth/expired");
   return user;
+}
+
+/**
+ * For /api/cron/* routes: Vercel Cron sends "Authorization: Bearer <CRON_SECRET>".
+ * If CRON_SECRET is not set we refuse every call, otherwise "Bearer undefined" would be accepted.
+ */
+export function requireCron(req: Request) {
+  const expected = process.env.CRON_SECRET;
+  if (!expected) throw new ApiError(500, "CRON_SECRET is not configured");
+  if (req.headers.get("authorization") !== `Bearer ${expected}`) throw new ApiError(401, "Invalid cron secret");
 }

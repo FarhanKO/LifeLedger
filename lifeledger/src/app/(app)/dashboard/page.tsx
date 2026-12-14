@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { CompareBars } from "@/components/charts/Charts";
 import { ExplainButton } from "@/components/dashboard/Explain";
+import { NewsReads } from "@/components/dashboard/NewsReads";
 import { Suggestions } from "@/components/dashboard/Suggestions";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
@@ -35,7 +36,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const month = /^\d{4}-\d{2}$/.test(q.month ?? "") ? q.month : undefined;
   const period = PERIODS.some((p) => p.key === q.period) ? (q.period as cashflow.Period) : "month";
 
-  const [flow, trend, pattern, forecast, health, insight, plan, news, model] = await Promise.all([
+  const [flow, trend, pattern, forecast, health, insight, plan, news, newsStatus, model] = await Promise.all([
     cashflow.analysis(user.id, month, period),
     cashflow.trend(user.id, 6),
     cashflow.patterns(user.id),
@@ -43,7 +44,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     cashflow.health(user.id),
     insights.dashboard(user.id),
     consultations.dashboardPlan(user.id),
-    insights.newsFor(user.id),
+    insights.newsFor(user.id, 8),
+    insights.newsStatus(),
     ml.insight(user.id).catch(() => ({ ready: false as const, reason: "The forecast models could not be loaded right now." })),
   ]);
   const safe = insight.safeToSpend;
@@ -114,21 +116,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </div>
             ))}
           />
-
-          {/* News & reads — NewsData.io articles, ordered by the user's own money topics */}
-          {news.length > 0 && (
-            <Reveal label={`News & reads (${news.length})`} hideLabel="Hide news" className="mt-4 border-t border-line pt-4">
-              <ul className="space-y-2">
-                {news.map((n) => (
-                  <li key={n.id} className="rounded-inner bg-white p-3.5">
-                    <a href={n.link} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold leading-5 hover:underline">{n.title}</a>
-                    <p className="mt-1 text-xs text-secondary">{n.source} · {n.publishedLabel}</p>
-                    {n.why && <p className="mt-1.5"><Chip tone="blue">{n.why}</Chip></p>}
-                  </li>
-                ))}
-              </ul>
-            </Reveal>
-          )}
         </Card>
       </div>
 
@@ -149,6 +136,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <span className="text-xs text-secondary" title="Ranked by impact and urgency · your 👍 / 👎 change the order">Most important first</span>
         </div>
         <Suggestions items={insight.suggestions} />
+      </Card>
+
+      {/* News & reads — NewsData.io articles, the user's own money topics first */}
+      <Card className="mt-4">
+        <NewsReads items={news} status={newsStatus} />
       </Card>
 
       {/* Cash-flow analysis */}

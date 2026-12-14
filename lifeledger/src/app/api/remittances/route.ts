@@ -4,7 +4,6 @@ import { handle, json, readJson } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import * as household from "@/server/modules/household/service";
 import { remittanceSchema } from "@/server/modules/household/schemas";
-import "@/server/container"; // real-time risk check on new transactions
 
 export const GET = handle(async (req) => {
   const user = await requireUser(req);

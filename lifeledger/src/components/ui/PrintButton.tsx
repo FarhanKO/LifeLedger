@@ -1,5 +1,5 @@
 "use client";
-// Opens the browser's print dialog (save as PDF works too).
+// Opens the browser's print dialog ("Save as PDF" is one of the printers). Used by the tax report and payment receipts.
 import { Button } from "@/components/ui/primitives";
 
 export function PrintButton() {

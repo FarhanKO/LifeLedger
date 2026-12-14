@@ -1,5 +1,5 @@
 "use client";
-// Login form, shown in the homepage pop-up (AuthPopup). Calls POST /api/auth/login, which sets the session cookie and says where this role's home is.
+// Login form, shown on the /login page. Calls POST /api/auth/login, which sets the session cookie and says where this role's home is.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,7 +34,7 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <h1 id="auth-title" className="text-[28px] font-bold leading-tight tracking-[-0.025em]">Welcome back</h1>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em]">Welcome back</h1>
         <p className="mt-2 text-[15px] leading-6 text-nav">Log in to see your plan, what is safe to spend, and what is due next.</p>
       </div>
 
@@ -66,7 +66,7 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
 
       <p className="text-sm leading-6 text-nav">
         New to LifeLedger?{" "}
-        <Link href={AUTH.signup} scroll={false} className="font-semibold text-blue hover:underline">Create a free account</Link>
+        <Link href={AUTH.signup} className="font-semibold text-blue hover:underline">Create a free account</Link>
         <span className="text-secondary">. It takes about two minutes, and no bank details are needed.</span>
       </p>
 

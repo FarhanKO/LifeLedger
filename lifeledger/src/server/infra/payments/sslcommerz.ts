@@ -36,7 +36,7 @@ export async function initPayment(i: InitInput): Promise<{ gatewayUrl: string; s
     cus_city: "Dhaka",
     cus_country: "Bangladesh",
   });
-  const res = await fetch(`${SANDBOX}/gwprocess/v4/api.php`, { method: "POST", body });
+  const res = await fetch(`${SANDBOX}/gwprocess/v4/api.php`, { method: "POST", body, signal: AbortSignal.timeout(15_000) });
   const data = (await res.json()) as { status: string; GatewayPageURL?: string; sessionkey?: string; failedreason?: string };
   if (data.status !== "SUCCESS" || !data.GatewayPageURL) throw new Error(`SSLCommerz: ${data.failedreason ?? "session failed"}`);
   return { gatewayUrl: data.GatewayPageURL, sessionKey: data.sessionkey ?? "" };
@@ -54,7 +54,7 @@ export async function validatePayment(valId: string): Promise<Validation> {
     return { valid: Boolean(m), tranId: m?.[1] ?? null, amount: null, cardType, bankTranId: m ? `mock_bank_${m[1]}` : null };
   }
   const url = `${SANDBOX}/validator/api/validationserverAPI.php?val_id=${encodeURIComponent(valId)}&store_id=${process.env.SSLCZ_STORE_ID}&store_passwd=${process.env.SSLCZ_STORE_PASSWORD}&format=json`;
-  const data = (await (await fetch(url)).json()) as { status: string; tran_id?: string; amount?: string; card_type?: string; bank_tran_id?: string };
+  const data = (await (await fetch(url, { signal: AbortSignal.timeout(15_000) })).json()) as { status: string; tran_id?: string; amount?: string; card_type?: string; bank_tran_id?: string };
   return {
     valid: data.status === "VALID" || data.status === "VALIDATED", tranId: data.tran_id ?? null,
     amount: data.amount ? Number(data.amount) : null, cardType: data.card_type ?? "", bankTranId: data.bank_tran_id ?? null,
@@ -72,7 +72,7 @@ export async function refundPayment(i: { bankTranId: string; amountTaka: number;
     store_passwd: process.env.SSLCZ_STORE_PASSWORD ?? "",
     format: "json",
   });
-  const data = (await (await fetch(`${SANDBOX}/validator/api/merchantTransIDvalidationAPI.php?${params}`)).json()) as { APIConnect?: string; status?: string; refund_ref_id?: string; errorReason?: string };
+  const data = (await (await fetch(`${SANDBOX}/validator/api/merchantTransIDvalidationAPI.php?${params}`, { signal: AbortSignal.timeout(15_000) })).json()) as { APIConnect?: string; status?: string; refund_ref_id?: string; errorReason?: string };
   const ok = data.APIConnect === "DONE" && data.status === "success";
   return { ok, refundRefId: data.refund_ref_id ?? null, message: ok ? "Refund initiated" : data.errorReason ?? "Refund failed" };
 }

@@ -137,7 +137,7 @@ function FooterLinks({ title, links }: { title: string; links: { href: string; l
       <p className="text-sm font-semibold">{title}</p>
       <ul className="mt-4 space-y-2.5">
         {links.map((l) => (
-          <li key={l.href}><Link href={l.href} scroll={!l.href.startsWith("/?auth")} className="text-sm text-nav hover:text-primary">{l.label}</Link></li>
+          <li key={l.href}><Link href={l.href} className="text-sm text-nav hover:text-primary">{l.label}</Link></li>
         ))}
       </ul>
     </div>

@@ -4,7 +4,6 @@ import { handle, json, readJson } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import { importCsvSchema } from "@/server/modules/tracker/schemas";
 import * as tracker from "@/server/modules/tracker/service";
-import "@/server/container"; // real-time risk check on new transactions
 
 export const POST = handle(async (req) => {
   const user = await requireUser(req);

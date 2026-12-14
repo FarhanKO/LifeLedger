@@ -74,3 +74,13 @@ export function rankNews<T extends { topic: string; publishedAt: Date }>(article
     .slice(0, limit)
     .map((a) => ({ ...a, why: interests[a.topic] ?? null }));
 }
+
+/** How long the "Refresh" button waits after a fetch (NewsData.io's free plan has a daily credit limit). */
+export const NEWS_COOLDOWN_MIN = 30;
+
+/** Minutes left before news may be fetched again; 0 means go ahead (also when nothing was ever fetched). */
+export function newsRefreshWait(lastFetchedAt: Date | null, nowAt: Date, cooldownMin = NEWS_COOLDOWN_MIN): number {
+  if (!lastFetchedAt) return 0;
+  const passedMin = (nowAt.getTime() - lastFetchedAt.getTime()) / 60_000;
+  return Math.max(0, Math.ceil(cooldownMin - passedMin));
+}

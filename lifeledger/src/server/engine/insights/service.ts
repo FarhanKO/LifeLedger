@@ -3,7 +3,7 @@
 // All figures come from backend rules; explanations are template text labelled Educational (no AI here).
 import { ApiError } from "@/server/core/http";
 import { formatBDT, toPaisa, toTaka } from "@/server/core/money";
-import { addDays, daysBetween, daysInMonth, dhakaDay, fmtDay, monthKey, monthRange, today } from "@/server/core/time";
+import { addDays, daysBetween, daysInMonth, dhakaClock, dhakaDay, fmtDay, monthKey, monthRange, today } from "@/server/core/time";
 import { prisma } from "@/server/infra/db";
 import { fetchLatestNews, newsMode } from "@/server/infra/news";
 import * as alerts from "@/server/modules/alerts/service";
@@ -18,7 +18,7 @@ import * as onboarding from "@/server/modules/onboarding/service";
 import * as tax from "@/server/modules/tax/service";
 import * as tracker from "@/server/modules/tracker/service";
 import { seriesFacts, seriesStats, type Facts, type Series } from "./explain-rules";
-import { billJump, newsTopic, rank, rankNews, safeToSpend as safeToSpendRule, weight, type Candidate, type NewsInterests } from "./rules";
+import { billJump, newsRefreshWait, newsTopic, rank, rankNews, safeToSpend as safeToSpendRule, weight, type Candidate, type NewsInterests } from "./rules";
 
 const NOT_INCOME = ["Money borrowed", "IOU repaid to me", "Festival bonus"];
 
@@ -104,7 +104,8 @@ export async function thingsToKnow(userId: string) {
 export async function refreshNews() {
   const articles = await fetchLatestNews();
   for (const a of articles) {
-    const data = { ...a, topic: newsTopic(a.title, a.description) };
+    // fetchedAt uses the real clock (not SIM_TIME): it drives the refresh cooldown, and the API quota is real.
+    const data = { ...a, topic: newsTopic(a.title, a.description), fetchedAt: new Date() };
     await prisma.newsArticle.upsert({ where: { articleId: a.articleId }, create: data, update: data });
   }
   const keep = await prisma.newsArticle.findMany({ orderBy: { publishedAt: "desc" }, take: 50, select: { id: true } });
@@ -128,15 +129,32 @@ async function newsInterests(userId: string): Promise<NewsInterests> {
  * The user's personalised news list. The first visit fills an empty table; after that the daily
  * cron (/api/cron/news) keeps it fresh. If NewsData.io fails, the page still shows what is saved.
  */
-export async function newsFor(userId: string) {
+export async function newsFor(userId: string, limit = 4) {
   if ((await prisma.newsArticle.count()) === 0) await refreshNews().catch((err) => console.error("News refresh failed", err));
   const [articles, interests] = await Promise.all([
     prisma.newsArticle.findMany({ orderBy: { publishedAt: "desc" }, take: 30 }), newsInterests(userId),
   ]);
-  return rankNews(articles, interests).map((a) => ({
+  return rankNews(articles, interests, limit).map((a) => ({
     id: a.id, title: a.title, description: a.description, link: a.link, source: a.source, topic: a.topic, why: a.why,
     publishedLabel: fmtDay(dhakaDay(a.publishedAt)),
   }));
+}
+
+/** When the news was last fetched (Dhaka time) and how many minutes until "Refresh" may fetch again. */
+export async function newsStatus() {
+  const last = (await prisma.newsArticle.aggregate({ _max: { fetchedAt: true } }))._max.fetchedAt;
+  return {
+    mode: newsMode(),
+    updatedLabel: last ? `${fmtDay(dhakaDay(last))}, ${dhakaClock(last)}` : null,
+    waitMinutes: newsRefreshWait(last, new Date()),
+  };
+}
+
+/** The dashboard's "Refresh" button: fetch now, unless the last fetch was less than 30 minutes ago. */
+export async function refreshNewsNow() {
+  const { waitMinutes } = await newsStatus();
+  if (waitMinutes > 0) throw new ApiError(429, `The news was updated a few minutes ago. Try again in ${waitMinutes} min.`);
+  return refreshNews();
 }
 
 // ── Suggestions ──

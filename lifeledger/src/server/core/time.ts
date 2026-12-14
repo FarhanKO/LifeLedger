@@ -16,6 +16,11 @@ export function dhakaDay(instant: Date = now()): Date {
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 }
 
+/** The Dhaka wall-clock time of an instant as "HH:MM" (e.g. for quiet hours and slot times). */
+export function dhakaClock(instant: Date): string {
+  return new Date(instant.getTime() + DHAKA_OFFSET_MS).toISOString().slice(11, 16);
+}
+
 export function today(): Date {
   return dhakaDay(now());
 }

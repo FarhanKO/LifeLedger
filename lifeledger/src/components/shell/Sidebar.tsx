@@ -7,6 +7,7 @@ import { AlertBell } from "@/components/alerts/AlertBell";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { cx } from "@/components/ui/primitives";
+import { navLabel, type Lang } from "./navLabels";
 
 const GROUPS = [
   {
@@ -104,8 +105,9 @@ function Pending() {
   return pending ? <Icon name="loader" size={15} className="animate-spin text-secondary" /> : null;
 }
 
-export function Sidebar({ user }: { user: { name: string; lifeStage: string | null; role: string } }) {
+export function Sidebar({ user, lang = "en" }: { user: { name: string; lifeStage: string | null; role: string }; lang?: Lang }) {
   const pathname = usePathname();
+  const t = (text: string) => navLabel(text, lang); // Settings → Display & language
   const router = useRouter();
   const groups = ROLE_GROUPS[user.role] ?? GROUPS;
   const tabs = ROLE_GROUPS[user.role]?.[0].items ?? MOBILE_TABS;
@@ -113,7 +115,7 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
   const [closing, setClosing] = useState(false); // the "More" sheet slides down before it is removed
   const closeDrawer = () => setClosing(true);
   const helpActive = pathname.startsWith("/help") || pathname.startsWith("/support");
-  const subtitle = user.role === "COUNSELLOR" ? "Financial counsellor" : user.role === "ADMIN" ? "Administrator" : (user.lifeStage ?? "Finish your assessment");
+  const subtitle = user.role === "COUNSELLOR" ? "Financial counsellor" : user.role === "ADMIN" ? "Administrator" : (user.lifeStage ?? t("Finish your assessment"));
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -134,23 +136,23 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
             <span className="block truncate text-xs text-secondary">{subtitle}</span>
           </span>
         </Link>
-        <nav className="mt-6 flex-1 space-y-1">
+        <nav className="mt-6 flex-1 space-y-1" lang={lang}>
           {groups.map((group) => (
             <div key={group.title} className="pb-1">
-              <p className="caption px-3.5 pb-2 pt-3">{group.title}</p>
+              <p className="caption px-3.5 pb-2 pt-3">{t(group.title)}</p>
               {group.items.map((item) => (
-                <NavLink key={item.href} {...item} active={isActive(pathname, item.href, group.items)} />
+                <NavLink key={item.href} {...item} label={t(item.label)} active={isActive(pathname, item.href, group.items)} />
               ))}
             </div>
           ))}
         </nav>
-        <div className="mt-4 space-y-1 border-t border-line pt-4">
-          {user.role === "USER" && <NavLink href="/settings" label="Settings" icon="settings" active={pathname.startsWith("/settings")} />}
+        <div className="mt-4 space-y-1 border-t border-line pt-4" lang={lang}>
+          {user.role === "USER" && <NavLink href="/settings" label={t("Settings")} icon="settings" active={pathname.startsWith("/settings")} />}
           {/* Every role: the Help Center and (users, counsellors) their support requests. */}
-          <NavLink href="/help" label="Help & support" icon="help" active={helpActive} />
+          <NavLink href="/help" label={t("Help & support")} icon="help" active={helpActive} />
           <button onClick={logout} className="flex h-11 w-full items-center gap-3.5 rounded-[12px] px-3.5 text-[15px] text-nav hover:bg-white/60">
             <Icon name="log-out" size={21} />
-            Log out
+            {t("Log out")}
           </button>
         </div>
       </aside>
@@ -165,7 +167,7 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
           </button>
         </div>
       </header>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid print:hidden border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" style={{ gridTemplateColumns: `repeat(${tabs.length + (tabs === MOBILE_TABS ? 1 : 0)}, minmax(0, 1fr))` }}>
+      <nav lang={lang} className="fixed inset-x-0 bottom-0 z-30 grid print:hidden border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" style={{ gridTemplateColumns: `repeat(${tabs.length + (tabs === MOBILE_TABS ? 1 : 0)}, minmax(0, 1fr))` }}>
         {tabs.map((tab) => {
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           return (
@@ -173,39 +175,47 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
               <span className={cx("grid h-7 w-12 place-items-center rounded-full transition-colors duration-200", active && "bg-active")}>
                 <TabIcon icon={tab.icon} />
               </span>
-              {tab.label}
+              {t(tab.label)}
             </Link>
           );
         })}
         {tabs === MOBILE_TABS && (
           <button onClick={() => setDrawer(true)} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-secondary">
             <span className="grid h-7 w-12 place-items-center rounded-full"><Icon name="menu" size={19} /></span>
-            More
+            {t("More")}
           </button>
         )}
       </nav>
       {drawer && (
         <div className={cx("fixed inset-0 z-40 bg-ink/40 lg:hidden", closing ? "animate-fade-out" : "animate-fade-in")} onClick={closeDrawer}>
           <div
+            lang={lang}
             className={cx("absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[28px] bg-card p-5 pb-8", closing ? "animate-sheet-down" : "animate-sheet-up")}
             onClick={(e) => e.stopPropagation()}
             onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) { setDrawer(false); setClosing(false); } }}
           >
             {groups.map((group) => (
               <div key={group.title} className="pb-2">
-                <p className="caption px-1 pb-2 pt-2">{group.title}</p>
+                <p className="caption px-1 pb-2 pt-2">{t(group.title)}</p>
                 <div className="grid grid-cols-2 gap-2">
                   {group.items.map((item) => (
                     <Link key={item.href} href={item.href} onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", isActive(pathname, item.href, group.items) ? "bg-active font-medium" : "bg-white text-nav")}>
-                      <Icon name={item.icon} size={18} />{item.label}
+                      <Icon name={item.icon} size={18} />{t(item.label)}
                     </Link>
                   ))}
                 </div>
               </div>
             ))}
-            <Link href="/help" onClick={closeDrawer} className={cx("mt-2 flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", helpActive ? "bg-active font-medium" : "bg-white text-nav")}>
-              <Icon name="help" size={18} />Help & support
-            </Link>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {user.role === "USER" && (
+                <Link href="/settings" onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", pathname.startsWith("/settings") ? "bg-active font-medium" : "bg-white text-nav")}>
+                  <Icon name="settings" size={18} />{t("Settings")}
+                </Link>
+              )}
+              <Link href="/help" onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", helpActive ? "bg-active font-medium" : "bg-white text-nav")}>
+                <Icon name="help" size={18} />{t("Help & support")}
+              </Link>
+            </div>
           </div>
         </div>
       )}

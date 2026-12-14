@@ -11,6 +11,7 @@ export async function sendEmail(email: Email): Promise<{ id: string; mode: "mock
   if (emailMode() === "mock") return { id: `mock_${crypto.randomUUID().slice(0, 12)}`, mode: "mock" };
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: process.env.EMAIL_FROM ?? "LifeLedger <onboarding@resend.dev>", to: [email.to], subject: email.subject, text: email.text, html: email.html }),
   });

@@ -91,7 +91,7 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
                   key={s}
                   onClick={() => ask(s)}
                   style={{ animationDelay: `${120 + i * 50}ms` }}
-                  className="animate-rise-in rounded-full border border-line bg-white px-3.5 py-2 text-[13px] transition-[background-color,transform] duration-150 hover:-translate-y-0.5 hover:bg-card active:scale-95"
+                  className="animate-rise-in rounded-full border border-line bg-white px-3.5 py-2 text-[13px] transition-[background-color,translate,scale] duration-150 hover:-translate-y-0.5 hover:bg-card active:scale-95"
                 >
                   {s}
                 </button>
@@ -285,7 +285,7 @@ function MicButton({ supported, listening, disabled, onClick }: { supported: boo
       aria-label={label}
       aria-pressed={listening}
       className={cx(
-        "relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-90 disabled:opacity-40",
+        "relative grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,color,scale] duration-200 active:scale-90 disabled:opacity-40",
         listening ? "bg-red text-white" : "bg-card text-nav hover:bg-active hover:text-primary",
       )}
     >

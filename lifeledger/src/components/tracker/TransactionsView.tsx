@@ -6,7 +6,7 @@ import { api } from "@/components/api";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { BUCKET_BAR, BUCKET_TONE, Button, Card, Chip, IconTile, cx } from "@/components/ui/primitives";
-import { useViewState } from "@/components/ui/Reveal";
+import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
 import { DuplicatesModal } from "./DuplicatesModal";
 import { EditTransactionModal } from "./EditTransactionModal";
 import { ImportCsvModal } from "./ImportCsvModal";
@@ -25,14 +25,16 @@ type Props = {
   recurring: Recurring[];
   today: string;
   monthRange: { from: string; to: string };
+  initialQuery?: string; // ?q= from the top-bar search
 };
 
 const WALLET_ICON: Record<string, string> = { CASH: "banknote", MOBILE: "smartphone", BANK: "landmark" };
 const PAGE = 10; // rows shown at first, and added by each "Load more" (Detailed view shows every loaded row)
 
-export function TransactionsView({ wallets, summary, transactions, categories, rules, recurring, today, monthRange }: Props) {
+export function TransactionsView({ wallets, summary, transactions, categories, rules, recurring, today, monthRange, initialQuery = "" }: Props) {
   const router = useRouter();
-  const [filters, setFilters] = useState({ q: "", range: "month", from: monthRange.from, to: today, categoryId: "", bucket: "", walletId: "" });
+  // A search from the top bar looks through all time; otherwise the list opens on this month.
+  const [filters, setFilters] = useState({ q: initialQuery, range: initialQuery ? "all" : "month", from: monthRange.from, to: today, categoryId: "", bucket: "", walletId: "" });
   const [list, setList] = useState(transactions);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,7 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
   const [review, setReview] = useState<{ pairs: DuplicatePair[]; intro?: string } | null>(null);
   // How many rows are on screen. New filters or a new view mode start again from the first page.
   const [visible, setVisible] = useViewState((mode) => (mode === "detailed" ? Infinity : PAGE), filters);
+  const rowsRef = useHeightTransition<HTMLDivElement>(visible); // "Load more" and Simple ↔ Detailed slide the list open
 
   // Date-range presets for the filter pill.
   const ranges: Record<string, { label: string; from?: string; to?: string }> = {
@@ -200,7 +203,7 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
           <div className="mt-4 hidden grid-cols-[64px_1fr_124px_96px_92px] gap-3 px-1 text-[11px] font-medium uppercase tracking-wider text-muted md:grid">
             <span>Date</span><span>Description</span><span>Bucket</span><span>Wallet</span><span className="text-right">Amount</span>
           </div>
-          <div className={cx("mt-1 divide-y divide-line transition-opacity", loading && "opacity-60")}>
+          <div ref={rowsRef} className={cx("mt-1 divide-y divide-line transition-opacity", loading && "opacity-60")}>
             {list.transactions.slice(0, visible).map((t) => (
               <button key={t.id} onClick={() => setEditing(t)} className="grid w-full grid-cols-[1fr_auto] items-center gap-3 px-1 py-2.5 text-left hover:bg-white/50 md:grid-cols-[64px_1fr_124px_96px_92px]">
                 <span className="hidden text-[13px] text-secondary md:block">{t.dateLabel}</span>

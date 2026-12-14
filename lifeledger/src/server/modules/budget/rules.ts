@@ -1,10 +1,10 @@
 // Budget maths (Member 2 · Nafis): generator, budget-vs-actual, overspend rebalancer, catch-up,
 // surplus rule, trade-off and Festival Shield. Pure functions (no database), unit-tested in rules.test.ts.
-import { ceilTo, percent, roundTo, sumPaisa, toPaisa, type Paisa } from "@/server/core/money";
+import { ceilTo, percent, roundTo, sumPaisa, takaToPaisa, type Paisa } from "@/server/core/money";
 
 const HUNDRED: Paisa = 10_000n; // ৳100 in paisa
 const ONE: Paisa = 100n; // ৳1 in paisa
-export const tk = (n: number) => toPaisa(n.toFixed(2));
+export const tk = takaToPaisa; // short name used across the budget module and its tests
 const min = (...xs: Paisa[]) => xs.reduce((a, b) => (b < a ? b : a));
 const pos = (x: Paisa) => (x > 0n ? x : 0n);
 

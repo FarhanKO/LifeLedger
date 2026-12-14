@@ -3,7 +3,6 @@ import { handle, json, readJson } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import * as household from "@/server/modules/household/service";
 import { sharedContributionSchema } from "@/server/modules/household/schemas";
-import "@/server/container"; // real-time risk check on new transactions
 
 type Ctx = { params: Promise<{ id: string }> };
 

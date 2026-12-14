@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { inputClass } from "@/components/ui/Modal";
 import { Chip, Notice, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
+import { formatTaka } from "@/server/core/money";
 import type * as debtService from "@/server/modules/debt/service";
 
 type Plan = Awaited<ReturnType<typeof debtService.strategies>>;
@@ -54,7 +55,7 @@ export function PayoffPlanner({ initial, debts }: { initial: Plan; debts: { id: 
         <input className={cx(inputClass, "!h-9 !w-28 shrink-0")} inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} aria-label="Extra each month (৳)" />
         {QUICK.map((q) => (
           <button key={q} onClick={() => setExtra(String(q))} className={cx("h-8 rounded-full px-3 text-xs font-semibold", Number(extra) === q ? "bg-ink text-white" : "bg-white text-nav")}>
-            {q === 0 ? "None" : `+৳${q.toLocaleString("en-IN")}`}
+            {q === 0 ? "None" : formatTaka(q, { sign: true })}
           </button>
         ))}
       </div>

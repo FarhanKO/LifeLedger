@@ -1,8 +1,17 @@
-// /signup has no page of its own: signing up is a pop-up over the homepage (components/landing/AuthPopup).
-// /signup?role=counsellor opens it with "I am a counsellor" already chosen.
-import { redirect } from "next/navigation";
+// Sign-up page (common workflow). /signup?role=counsellor opens with "I am a counsellor" already chosen
+// (the homepage's "Apply as a counsellor").
+import type { Metadata } from "next";
+import { AuthPage } from "@/components/landing/AuthPage";
+import { SignupForm } from "@/components/landing/SignupForm";
+import { ssoMode } from "@/server/infra/sso";
+
+export const metadata: Metadata = { title: "Create your account · LifeLedger" };
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
   const { role } = await searchParams;
-  redirect(role === "counsellor" ? "/?auth=signup&role=counsellor" : "/?auth=signup");
+  return (
+    <AuthPage>
+      <SignupForm initialRole={role === "counsellor" ? "COUNSELLOR" : "USER"} google={ssoMode() !== "off"} />
+    </AuthPage>
+  );
 }

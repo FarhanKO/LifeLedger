@@ -136,12 +136,12 @@ export function ShowMore({ items, initial = 3, noun = "more", className }: { ite
 
   const hidden = items.length - initial;
   const shown = all || hidden <= 0 ? items : items.slice(0, initial);
-  const [boxRef, capture] = useHeightTransition<HTMLDivElement>(all);
+  const boxRef = useHeightTransition<HTMLDivElement>(all);
   return (
     <>
       <div ref={boxRef} className={className}>{shown}</div>
       {hidden > 0 && (
-        <button onClick={() => { capture(); setAll(!all); }} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-blue hover:underline">
+        <button onClick={() => setAll(!all)} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-blue hover:underline">
           {all ? "Show less" : `Show ${hidden} ${noun}`}
           <Icon name="chevron-down" size={15} className={cx("transition-transform", all && "rotate-180")} />
         </button>
@@ -150,27 +150,44 @@ export function ShowMore({ items, initial = 3, noun = "more", className }: { ite
   );
 }
 
+/** False when the OS asks for less motion, or Settings → "Reduce motion" is on (data-motion="reduce" on the shell). */
+export function motionAllowed(el: Element) {
+  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches && !el.closest('[data-motion="reduce"]');
+}
+
 /**
- * Smoothly grows or shrinks a box when its content changes (works for any layout: lists, grids…).
- * Call `capture()` just before the state change; when `trigger` changes, the box animates from the captured height
- * to its new height (Web Animations API, with overflow hidden only while it moves).
+ * Smoothly grows or shrinks a box when `trigger` changes (more rows shown, a group opened, Simple ↔ Detailed…).
+ * Put the returned ref on the box. A ResizeObserver remembers the box's latest height; when `trigger` changes, the
+ * box animates from that remembered height to its new one (Web Animations API, overflow hidden only while it moves).
+ * Because it remembers the height itself, it also works when the change comes from elsewhere (the view-mode toggle).
  */
 export function useHeightTransition<T extends HTMLElement>(trigger: unknown) {
   const ref = useRef<T>(null);
-  const from = useRef<number | null>(null);
+  const lastHeight = useRef<number | null>(null);
+  const running = useRef<Animation | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => { lastHeight.current = el.offsetHeight; });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Runs after React has updated the page but before the browser paints it, so the jump is never seen.
   useLayoutEffect(() => {
     const el = ref.current;
-    const start = from.current;
-    from.current = null;
-    if (!el || start === null) return;
+    const start = lastHeight.current;
+    if (!el || start === null) return; // first render: nothing to animate from
+    running.current?.cancel(); // clicked again mid-way: measure the real new height, then carry on from where it was
     const end = el.offsetHeight;
-    if (start === end || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    el.animate(
+    if (start === end || !motionAllowed(el)) return;
+    running.current = el.animate(
       [{ height: `${start}px`, overflow: "hidden" }, { height: `${end}px`, overflow: "hidden" }],
-      { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
   }, [trigger]);
-  const capture = () => { from.current = ref.current?.offsetHeight ?? null; };
-  return [ref, capture] as const;
+
+  return ref;
 }
 

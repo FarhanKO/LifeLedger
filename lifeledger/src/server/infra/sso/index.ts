@@ -44,6 +44,7 @@ export async function profileFromCode(code: string): Promise<GoogleProfile> {
 async function googleProfile(code: string): Promise<GoogleProfile> {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     body: new URLSearchParams({
       code,
       client_id: process.env.GOOGLE_CLIENT_ID ?? "",

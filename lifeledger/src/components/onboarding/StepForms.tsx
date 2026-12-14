@@ -3,6 +3,7 @@
 // the Wizard saves that section with PATCH /api/assessment/:version when the user continues.
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/primitives";
+import { formatTaka } from "@/server/core/money";
 import type { Answers } from "./types";
 
 type Props<K extends keyof Answers> = { value: Answers[K]; onChange: (v: Answers[K]) => void };
@@ -165,7 +166,7 @@ export function SavingsStep({ value, onChange, walletTotal }: Props<"savings"> &
         <div>
           <Money label="Cash, bank & mobile wallets" hint="bKash, Nagad, bank accounts" value={value.wallets} onChange={(wallets) => onChange({ ...value, wallets })} />
           {walletTotal > 0 && value.wallets !== walletTotal && (
-            <button type="button" onClick={() => onChange({ ...value, wallets: walletTotal })} className="mt-1 text-xs font-medium text-blue hover:underline">Use my tracker balance ৳{walletTotal.toLocaleString("en-IN")}</button>
+            <button type="button" onClick={() => onChange({ ...value, wallets: walletTotal })} className="mt-1 text-xs font-medium text-blue hover:underline">Use my tracker balance {formatTaka(walletTotal)}</button>
           )}
         </div>
         <Money label="DPS / FDR" value={value.dps} onChange={(dps) => onChange({ ...value, dps })} />

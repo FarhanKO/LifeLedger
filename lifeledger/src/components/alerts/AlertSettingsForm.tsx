@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Chip, Notice, cx, type Tone } from "@/components/ui/primitives";
+import { Switch } from "@/components/ui/Switch";
 import { useAction } from "@/components/ui/useAction";
 import { TILE, type AlertsData } from "./shared";
 
@@ -113,14 +114,6 @@ function Row({ icon, tone = "neutral", label, hint, dim = false, children }: { i
       </div>
       {children && <div className="shrink-0 self-center">{children}</div>}
     </div>
-  );
-}
-
-function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cx("relative h-6 w-11 rounded-full transition-colors", checked ? "bg-ink" : "bg-line")}>
-      <span className={cx("absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-all", checked ? "left-[22px]" : "left-0.5")} />
-    </button>
   );
 }
 

@@ -4,7 +4,6 @@ import { handle, json, readJson, readQuery } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import { createTransactionSchema, listTransactionsSchema } from "@/server/modules/tracker/schemas";
 import * as tracker from "@/server/modules/tracker/service";
-import "@/server/container"; // real-time risk check on new transactions
 
 export const GET = handle(async (req) => {
   const user = await requireUser(req);

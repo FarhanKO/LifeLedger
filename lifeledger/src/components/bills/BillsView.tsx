@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import type { Category, Wallet } from "@/components/tracker/types";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
-import { useViewMode, useViewState } from "@/components/ui/Reveal";
+import { useHeightTransition, useViewMode, useViewState } from "@/components/ui/Reveal";
 import { BillModal } from "./BillModal";
 import { EventModal, SetAsideModal } from "./EventModals";
 import type { BalanceCheck, BigEvent, CalendarItem, CalendarMonth, CalendarStatus, Upcoming } from "./types";
@@ -93,6 +93,7 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
   // Upcoming list: the next 4 bills (Simple view) or all of them (Detailed view / "Show all").
   const { mode } = useViewMode();
   const [allUpcoming, setAllUpcoming] = useViewState((m) => m === "detailed");
+  const upcomingRef = useHeightTransition<HTMLDivElement>(allUpcoming); // "Show N more" slides the list open
   const shown = allUpcoming ? upcoming.items : upcoming.items.slice(0, 4);
   const more = upcoming.items.slice(shown.length);
   const event = events[0];
@@ -183,7 +184,7 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
               <Chip tone="ink">{upcoming.dueBeforeNextIncome.totalText} due</Chip>
             </div>
             <p className="mt-0.5 text-xs text-secondary">Before your next income on {upcoming.dueBeforeNextIncome.beforeLabel}</p>
-            <div className="mt-3 space-y-2">
+            <div ref={upcomingRef} className="mt-3 space-y-2">
               {shown.map((item) => (
                 <div key={`${item.billId}-${item.dueOn}`} className="flex items-center gap-3">
                   <span className={cx("grid w-11 shrink-0 rounded-[10px] bg-white py-1 text-center", item.status === "OVERDUE" && "bg-red-bg")}>

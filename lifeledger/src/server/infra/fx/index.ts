@@ -14,7 +14,7 @@ export const fxMode = () => (process.env.FX_MODE === "live" ? "live" : "fixture"
 async function fetchLive(): Promise<Record<string, number>> {
   const key = process.env.EXCHANGERATE_API_KEY;
   const url = key ? `https://v6.exchangerate-api.com/v6/${key}/latest/USD` : "https://open.er-api.com/v6/latest/USD";
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`ExchangeRate API ${res.status}`);
   const body = (await res.json()) as { result?: string; conversion_rates?: Record<string, number>; rates?: Record<string, number> };
   const rates = body.conversion_rates ?? body.rates;

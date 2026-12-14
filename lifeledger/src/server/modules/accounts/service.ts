@@ -7,13 +7,20 @@ import { ApiError } from "@/server/core/http";
 import { signToken } from "@/server/core/token";
 import type { GoogleProfile } from "@/server/infra/sso";
 import * as counsellors from "@/server/modules/counsellors/service";
+import * as settings from "@/server/modules/settings/service";
 import * as repo from "./repo";
 import { decideGoogleSignIn } from "./rules";
 import type { LoginInput, RegisterInput } from "./schemas";
 
 export type Session = { token: string; home: string; user: { id: string; name: string; email: string; role: string } };
 
-async function sessionFor(user: User, home = homeFor(user.role)): Promise<Session> {
+/** A returning USER lands on the start page they picked in Settings (Dashboard by default). */
+async function homeOf(user: User) {
+  return user.role === "USER" ? settings.startPageFor(user.id) : homeFor(user.role);
+}
+
+async function sessionFor(user: User, home?: string): Promise<Session> {
+  home ??= await homeOf(user);
   const token = await signToken({ id: user.id, role: user.role, name: user.name });
   return { token, home, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
 }

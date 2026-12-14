@@ -1,5 +1,5 @@
 // Printable tax summary for the year (Member 3 · Taufiqur). The sidebar and top bar are hidden when printing.
-import { PrintButton } from "@/components/tax/PrintButton";
+import { PrintButton } from "@/components/ui/PrintButton";
 import { Button } from "@/components/ui/primitives";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as tax from "@/server/modules/tax/service";

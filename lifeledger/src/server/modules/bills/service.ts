@@ -7,7 +7,6 @@ import { addDays, addMonths, daysInMonth, fmtDay, fmtMonth, monthKey, monthRange
 import { signToken, verifyToken } from "@/server/core/token";
 import { calendarFor, calendarMode, exchangeGoogleCode, googleAuthUrl } from "@/server/infra/calendar";
 import { prisma } from "@/server/infra/db";
-import { emit } from "@/server/infra/events";
 import * as tracker from "@/server/modules/tracker/service";
 import * as repo from "./repo";
 import type { BillWithRelations } from "./repo";
@@ -169,7 +168,6 @@ export async function payBill(userId: string, id: string, input: PayBillInput) {
       },
     },
   );
-  await emit({ name: "bill.paid", userId, billId: bill.id, transactionId: recorded.transaction.id });
   return {
     bill: { id: bill.id, name: bill.name },
     paid: { dueOn: ymd(dueOn), dueLabel: fmtDay(dueOn), amountText: formatBDT(amount) },

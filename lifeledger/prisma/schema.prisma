@@ -82,6 +82,20 @@ model User {
   supportTickets SupportTicket[]
   supportPosts   SupportMessage[]
 
+  // Settings (shared)
+  preference UserPreference?
+}
+
+// Settings → Display & language. One row per user, made the first time they save (defaults until then).
+model UserPreference {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language     String   @default("en") // "en" · "bn" (menus and navigation in Bangla)
+  textSize     String   @default("normal") // "normal" · "large" (every rem-sized text and gap grows 12.5%)
+  reduceMotion Boolean  @default(false) // turn off slide/fade animations even if the OS allows them
+  startPage    String   @default("/dashboard") // the page "Log in" opens
+  updatedAt    DateTime @updatedAt
 }
 
 // ───────────── Member 1 · Farhan · Module 1: Smart Income & Expense Tracker ─────────────
@@ -165,6 +179,8 @@ model WalletTransfer {
   note         String
   occurredAt   DateTime
   createdAt    DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Category {
@@ -247,6 +263,9 @@ model RecurringRule {
   nextRunOn   DateTime  @db.Date
   active      Boolean   @default(true)
   createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([active, nextRunOn]) // the daily cron: active rules that are due
 }
 
 model ImportBatch {
@@ -304,6 +323,8 @@ model Bill {
   updatedAt       DateTime  @updatedAt
 
   payments BillPayment[]
+
+  @@index([userId, active])
 }
 
 // One row per paid occurrence. Unpaid occurrences are calculated, not stored.
@@ -334,6 +355,8 @@ model BigEvent {
   reminderDays    Int[]    @default([90, 30, 7])
   calendarEventId String?
   createdAt       DateTime @default(now())
+
+  @@index([userId, eventOn])
 }
 
 model CalendarLink {
@@ -420,6 +443,8 @@ model BudgetLine {
   locked       Boolean @default(false) // non-negotiable: the rebalancer never cuts it
   note         String? // "Quarterly ৳3,200 · next due 14 Feb", "Hangover guardrail"
   sortOrder    Int
+
+  @@index([budgetId])
 }
 
 // Life-stage budget templates (reference data maintained by the admin).
@@ -446,6 +471,8 @@ model CatchUpPlan {
   recovered BigInt   @default(0)
   status    String   @default("ACTIVE") // ACTIVE → CLOSED when recovered >= total
   createdAt DateTime @default(now())
+
+  @@index([userId, status])
 }
 
 // Festival Vault = openingVault + every "Festival bonus" income and "Festival vault" top-up in the tracker
@@ -460,6 +487,8 @@ model Festival {
   openingVault BigInt   @default(0) // ring-fenced before the user started tracking
   shares       Json // planned split: [{ label, percent, color }]
   createdAt    DateTime @default(now())
+
+  @@index([userId, date])
 }
 
 // Festival cost templates (reference data): Qurbani = cattle share, butcher fee, transport, gifts…
@@ -511,6 +540,8 @@ model ShockScenario {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
   recoveries RecoveryPlan[]
+
+  @@index([userId])
 }
 
 // Recovery Mode: a temporary emergency budget + weekly checklist, tracked until savings are back
@@ -531,6 +562,8 @@ model RecoveryPlan {
   startedAt      DateTime       @default(now())
   endedAt        DateTime?
   tasks          RecoveryTask[]
+
+  @@index([userId, status])
 }
 
 model RecoveryTask {
@@ -542,6 +575,8 @@ model RecoveryTask {
   done      Boolean      @default(false)
   doneAt    DateTime?
   sortOrder Int
+
+  @@index([planId])
 }
 
 // ───────────── Member 4 · Shifat Sharif · Module 1: Counsellor & Emergency Help Directory, Booking & Forum ─────────────
@@ -660,6 +695,8 @@ model ForumReply {
   body       String
   upvotes    Int       @default(0)
   createdAt  DateTime  @default(now())
+
+  @@index([postId])
 }
 
 // One upvote per person per post or reply (targetId is the post's or the reply's id).
@@ -723,6 +760,9 @@ model Booking {
   tasks       ActionTask[]
   payments    Payment[]
   shareGrants ShareGrant[]
+
+  @@index([userId, status])
+  @@index([counsellorId, startsAt]) // a counsellor's requests and reviews, newest first
 }
 
 // One row per SSLCommerz payment attempt. A booking is Confirmed only after the IPN and the
@@ -746,6 +786,8 @@ model Payment {
   refundRefId   String?
   refundedAt    DateTime?
   createdAt     DateTime  @default(now())
+
+  @@index([bookingId])
 }
 
 // Platform-wide settings maintained by the admin, e.g. commissionPct = "10".
@@ -765,6 +807,8 @@ model ActionTask {
   progress      Int       @default(0) // 0–100
   progressLabel String?
   sortOrder     Int
+
+  @@index([bookingId])
 }
 
 // Time-boxed consent: what a counsellor may see of the user's data (read-only, only these sections).
@@ -787,6 +831,8 @@ model ShareGrant {
   lastViewedAt  DateTime?
   createdAt     DateTime    @default(now())
   accessLogs    AccessLog[]
+
+  @@index([userId, counsellorId])
 }
 
 // Every time a counsellor opens a shared summary, one row is written here.
@@ -822,6 +868,8 @@ model Debt {
   closedAt       DateTime? // set when the balance reaches 0
   createdAt      DateTime      @default(now())
   payments       DebtPayment[]
+
+  @@index([userId])
 }
 
 model DebtPayment {
@@ -836,6 +884,8 @@ model DebtPayment {
   transactionId String      @unique // the expense in the tracker (deleting it removes this payment)
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   createdAt     DateTime    @default(now())
+
+  @@index([debtId])
 }
 
 // Dhar-Dena: people the user lends to or borrows from (friends, relatives, colleagues, a shop's baki khata).
@@ -870,6 +920,8 @@ model IouLoan {
   transactionId String? // the money that left / entered a wallet (optional: goods on baki have none)
   createdAt     DateTime     @default(now())
   payments      IouPayment[]
+
+  @@index([userId])
 }
 
 model IouPayment {
@@ -881,6 +933,8 @@ model IouPayment {
   transactionId String?      @unique
   transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   createdAt     DateTime     @default(now())
+
+  @@index([loanId])
 }
 
 // ───────────── Shared · Insights Engine (suggestion feedback adjusts future ranking weights) ─────────────
@@ -914,6 +968,8 @@ model Goal {
   lifeEventId   String? // created from a life-event plan
   createdAt     DateTime           @default(now())
   contributions GoalContribution[]
+
+  @@index([userId])
 }
 
 // Saved = openingSaved + contributions; each contribution is an expense in the tracker (Goals bucket).
@@ -925,6 +981,8 @@ model GoalContribution {
   madeOn        DateTime    @db.Date
   transactionId String      @unique
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([goalId])
 }
 
 // ───────────── Member 2 · Nafis · Module 3: AI Money Assistant (Gemini) ─────────────
@@ -937,6 +995,8 @@ model ChatThread {
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   messages  ChatMessage[]
+
+  @@index([userId, updatedAt])
 }
 
 model ChatMessage {
@@ -949,6 +1009,8 @@ model ChatMessage {
   handoff   String? // counsellor specialization offered ("Debt & rescheduling")
   provider  String? // gemini · mock (which provider wrote an assistant answer)
   createdAt DateTime   @default(now())
+
+  @@index([threadId])
 }
 
 // ───────────── Member 3 · Taufiqur · Module 3: Tax Rebate & Investment Planner + Grow Your Money + Where to Invest ─────────────
@@ -1034,6 +1096,8 @@ model Investment {
   goalId     String? // tracked against this goal (a goal contribution was recorded)
   note       String?
   createdAt  DateTime @default(now())
+
+  @@index([userId, fiscalYear])
 }
 
 // ───────────── Member 3 · Taufiqur · Module 3: Financial Risk Alerts (Resend + Web Push) ─────────────
@@ -1055,6 +1119,7 @@ model Alert {
   deliveries AlertDelivery[]
 
   @@unique([userId, dedupeKey])
+  @@index([userId, status, createdAt]) // the open alerts, newest first
 }
 
 // The user's own thresholds, channels and quiet hours.
@@ -1103,6 +1168,9 @@ model AlertDelivery {
   events     Json     @default("[]") // [{ type, at }]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@index([status]) // held deliveries sent after quiet hours
 }
 
 // ───────────── Member 4 · Shifat · Module 3: Household Collaboration & Remittance Tracker ─────────────
@@ -1152,6 +1220,8 @@ model SharedExpense {
   transferId   String? // the payer's wallet → Household tab transfer (undone if the expense is deleted)
   createdAt    DateTime       @default(now())
   shares       ExpenseShare[]
+
+  @@index([householdId, spentOn])
 }
 
 model ExpenseShare {
@@ -1163,6 +1233,8 @@ model ExpenseShare {
   percentX100   Int // 33.33% → 3333
   amount        BigInt
   transactionId String? // the share as an expense in that member's tracker
+
+  @@index([expenseId])
 }
 
 model Settlement {
@@ -1214,6 +1286,8 @@ model HouseholdActivity {
   actor       String
   text        String
   createdAt   DateTime  @default(now())
+
+  @@index([householdId, createdAt])
 }
 
 // One foreign inflow. Net BDT = credited − fees (+ 2.5% incentive when it was credited); compared with the market rate.
@@ -1235,6 +1309,8 @@ model Remittance {
   transactionId     String? // the income in the receiver's tracker
   linked            Boolean  @default(false) // true = an income that was already in the tracker (not created here)
   createdAt         DateTime @default(now())
+
+  @@index([userId])
 }
 
 // Daily market rates from the ExchangeRate API (or the fixture), cached once per day and currency.
@@ -1291,6 +1367,8 @@ model LifeEventPlan {
   happenedOn   DateTime? @db.Date
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 // Shared Insights Engine — "News & reads" for Things to Know (NewsData.io, NEWS_MODE=mock|live).
@@ -1428,6 +1506,9 @@ model SupportTicket {
   createdAt       DateTime
   updatedAt       DateTime // last message or status change
   messages        SupportMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([status]) // the admin queue
 }
 
 enum TicketStatus {
@@ -1450,4 +1531,6 @@ model SupportMessage {
   fromStaff Boolean // written by an admin (shown as "LifeLedger Support")
   body      String
   createdAt DateTime
+
+  @@index([ticketId])
 }

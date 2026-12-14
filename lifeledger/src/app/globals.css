@@ -61,16 +61,16 @@ body {
 @theme {
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --animate-page-in: page-in 320ms var(--ease-out-soft) backwards;
-  --animate-fade-in: fade-in 180ms ease-out backwards;
-  --animate-fade-out: fade-out 200ms ease-in forwards;
-  --animate-pop-in: pop-in 220ms var(--ease-out-soft) backwards;
-  --animate-pop-out: pop-out 160ms ease-in forwards;
-  --animate-sheet-up: sheet-up 300ms var(--ease-out-soft) backwards;
-  --animate-sheet-down: sheet-down 200ms ease-in forwards;
-  --animate-expand: expand 280ms var(--ease-out-soft);
-  --animate-collapse: collapse 220ms ease-in forwards;
-  --animate-rise-in: rise-in 260ms var(--ease-out-soft) backwards;
+  --animate-page-in: page-in 220ms var(--ease-out-soft) backwards;
+  --animate-fade-in: fade-in 160ms ease-out backwards;
+  --animate-fade-out: fade-out 160ms ease-in forwards;
+  --animate-pop-in: pop-in 200ms var(--ease-out-soft) backwards;
+  --animate-pop-out: pop-out 150ms ease-in forwards;
+  --animate-sheet-up: sheet-up 250ms var(--ease-out-soft) backwards;
+  --animate-sheet-down: sheet-down 180ms ease-in forwards;
+  --animate-expand: expand 240ms var(--ease-out-soft);
+  --animate-collapse: collapse 180ms ease-in forwards;
+  --animate-rise-in: rise-in 220ms var(--ease-out-soft) backwards;
   --animate-typing-dot: typing-dot 1.2s ease-in-out infinite;
   --animate-caret: caret 1s steps(1) infinite;
   --animate-mic-ring: mic-ring 1.4s ease-out infinite;
@@ -145,6 +145,30 @@ body {
   }
 }
 
+/* Page change in the signed-in app (see (app)/template.tsx): each page's top-level elements fade and rise in
+   when they are put on the page. The loading skeleton (role="status") appears at once, so a click shows instantly. */
+.page-enter > :not([role="status"]) {
+  animation: var(--animate-page-in);
+}
+
+/* Press feedback: buttons shrink a little while pressed. In the base layer, so a button's own Tailwind classes
+   (e.g. active:scale-90, transition-colors) still win. Full-width buttons such as list rows are left alone. */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    button {
+      transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+      transition-duration: 150ms;
+      transition-timing-function: ease-out;
+    }
+    button:not(:disabled, .w-full):active {
+      scale: 0.97;
+    }
+    [data-motion="reduce"] button:active {
+      scale: none;
+    }
+  }
+}
+
 /* Homepage: links to #sections glide instead of jumping, and stop below the sticky top bar. */
 html:has(.landing) {
   scroll-behavior: smooth;
@@ -160,4 +184,20 @@ html:has(.landing) {
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Settings → Display: the same, for people who switch "Reduce motion" on inside LifeLedger. */
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}
+html:has([data-motion="reduce"]) {
+  scroll-behavior: auto;
+}
+
+/* Settings → Display → Larger text: Tailwind sizes text and spacing in rem, so a bigger root font scales the page. */
+html:has([data-text="large"]) {
+  font-size: 112.5%;
 }
