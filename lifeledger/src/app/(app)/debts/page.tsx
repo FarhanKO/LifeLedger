@@ -1,5 +1,6 @@
 // Member 1 · Farhan — Debt Manager & Dhar-Dena (IOU) Ledger + Lending Trust Score.
 // Server page: reads the debt service (which reconciles installments paid in the Payment Calendar) and the wallets.
+// Simple view: the totals and the DTI number; the DTI scale and the payoff comparison open on demand.
 import { AddDebtButton, DebtCards } from "@/components/debts/DebtCards";
 import { IouLedger } from "@/components/debts/IouLedger";
 import { PayoffPlanner } from "@/components/debts/PayoffPlanner";
@@ -8,6 +9,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Card, Chip, type Tone } from "@/components/ui/primitives";
+import { Reveal } from "@/components/ui/Reveal";
 import { today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as bills from "@/server/modules/bills/service";
@@ -58,11 +60,13 @@ export default async function DebtsPage() {
           </div>
           <p className="num mt-3 text-[32px] font-bold leading-none">{t.dti}%</p>
           <p className="mt-2 text-sm text-nav">{t.installmentsText} of installments against a safe income of {t.incomeText} a month.</p>
-          <div className="relative mt-4 h-2 rounded-full bg-gradient-to-r from-green via-amber to-red">
+          <Reveal label="What does this mean?" hideLabel="Hide" className="mt-3">
+          <div className="relative mt-1 h-2 rounded-full bg-gradient-to-r from-green via-amber to-red">
             <span className="absolute -top-1 size-4 -translate-x-1/2 rounded-full border-[3px] border-ink bg-white" style={{ left: `${Math.min(100, t.dti * 2)}%` }} />
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-secondary"><span>0%</span><span>20%</span><span>40%</span><span>50%+</span></div>
           <p className="mt-4 flex items-start gap-1.5 text-xs text-secondary"><Icon name="info" size={13} className="mt-0.5 shrink-0" />{t.note}</p>
+          </Reveal>
         </Card>
       </div>
 
@@ -74,8 +78,12 @@ export default async function DebtsPage() {
       {open.length > 0 && (
         <Card className="mt-4">
           <h2 className="text-lg font-semibold">Fastest way out</h2>
-          <p className="text-xs text-secondary">Avalanche vs Snowball vs your own order — and what a little extra each month does</p>
-          <PayoffPlanner initial={plan} debts={[...open].sort((a, b) => a.customOrder - b.customOrder).map((d) => ({ id: d.id, name: d.name }))} />
+          <p className="mt-1 text-sm text-nav">
+            With {plan.extraText} extra a month you are debt-free by <b className="text-primary">{plan.strategies.find((s) => s.key === plan.recommended)?.debtFreeLabel ?? "—"}</b>.
+          </p>
+          <Reveal label="Compare Avalanche, Snowball and your own order" hideLabel="Hide the comparison" className="mt-3">
+            <PayoffPlanner initial={plan} debts={[...open].sort((a, b) => a.customOrder - b.customOrder).map((d) => ({ id: d.id, name: d.name }))} />
+          </Reveal>
         </Card>
       )}
 

@@ -1,11 +1,13 @@
 // Member 2 · Nafis — Savings Goal Planner. One plan for every goal: the monthly capacity comes from the budget
 // (or the average surplus), and the priority waterfall decides what gets money first.
+// Simple view: each goal card shows saved / target and its status; the monthly maths and tips open on "Details".
 import { ContributeButton, DeleteGoalButton, GoalFormButton } from "@/components/goals/GoalActions";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Empty, IconTile, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { Reveal, ShowMore } from "@/components/ui/Reveal";
 import { addDays, today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as goals from "@/server/modules/goals/service";
@@ -44,18 +46,21 @@ export default async function GoalsPage() {
         {/* The priority waterfall: each step takes what it needs from the monthly capacity, in order. */}
         <Card>
           <h2 className="text-lg font-semibold">What should I fund first?</h2>
-          <ol className="mt-3 space-y-2.5">
-            {data.waterfall.map((s, i) => (
-              <li key={`${s.key}-${s.goalId ?? i}`}>
+          <ShowMore
+            className="mt-3 space-y-2.5"
+            initial={3}
+            noun="more steps"
+            items={data.waterfall.map((s, i) => (
+              <div key={`${s.key}-${s.goalId ?? i}`}>
                 <div className="flex items-center gap-2 text-[13px]">
                   <Icon name={STEP_ICON[s.key]} size={15} className="shrink-0 text-nav" />
                   <span className={cx("min-w-0 flex-1 truncate", s.done && "text-secondary line-through")}>{s.label}</span>
                   <b className="num">{s.allocatedText}</b>
                 </div>
                 {s.key !== "FREE" && !s.done && <Progress value={s.need > 0 ? (s.allocated / s.need) * 100 : 100} className="mt-1 h-1.5" barClass={s.allocated >= s.need ? "bg-green" : "bg-amber"} />}
-              </li>
+              </div>
             ))}
-          </ol>
+          />
           <p className="mt-3 text-xs text-secondary">Of {data.capacity.text} a month: emergency cushion first, then debt above 15%, then the full fund, then goals by priority and date.</p>
         </Card>
       </div>
@@ -101,7 +106,8 @@ export default async function GoalsPage() {
                 <span key={m.percent} className={cx("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white", m.reached ? "bg-violet" : "bg-line")} style={{ left: `${m.percent}%` }} title={`${m.percent}%`} />
               ))}
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+            <Reveal label="Details" hideLabel="Hide details" className="mt-3">
+            <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-[12px] bg-white p-3"><p className="text-secondary">Needs a month</p><b className="num text-sm">{g.requiredText}</b></div>
               <div className="rounded-[12px] bg-white p-3"><p className="text-secondary">Your plan gives</p><b className={cx("num text-sm", g.allocated < g.required && "text-amber")}>{g.allocatedText}</b></div>
             </div>
@@ -113,15 +119,16 @@ export default async function GoalsPage() {
                 </ul>
               </div>
             )}
+            {g.contributions.length > 0 && (
+              <p className="mt-3 text-xs text-secondary">Latest: {g.contributions.map((c) => `${c.amountText} on ${c.label}`).join(" · ")}</p>
+            )}
+            </Reveal>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {g.status.key !== "DONE" && <ContributeButton goalId={g.id} name={g.name} suggested={g.required} wallets={walletOptions} />}
               <GoalFormButton kinds={data.kinds} minDate={minDate} goal={{ id: g.id, name: g.name, kind: g.kind, target: String(g.target), targetDate: g.targetDate, priority: String(g.priority) }} />
               <DeleteGoalButton goalId={g.id} name={g.name} />
               {g.lifeEventId && <Chip tone="violet" className="ml-auto">From a life event</Chip>}
             </div>
-            {g.contributions.length > 0 && (
-              <p className="mt-3 text-xs text-secondary">Latest: {g.contributions.map((c) => `${c.amountText} on ${c.label}`).join(" · ")}</p>
-            )}
           </Card>
         ))}
       </div>

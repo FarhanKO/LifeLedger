@@ -1,11 +1,13 @@
 // Member 3 · Taufiqur — Tax Rebate & Investment Planner + Grow Your Money + Where to Invest.
 // The tax year's slabs, thresholds and rebate rules come from the database (admin-maintained), never from code.
+// Headline first: each card leads with one number; slabs, lists and the calculator open on "Show details".
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
 import { DeleteInvestment, GrowCalculator, InvestmentButton, ProfileButton, RiskQuizButton } from "@/components/tax/TaxActions";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Empty, Notice, Progress, cx } from "@/components/ui/primitives";
+import { Reveal, ShowMore } from "@/components/ui/Reveal";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as goals from "@/server/modules/goals/service";
 import * as tax from "@/server/modules/tax/service";
@@ -32,6 +34,10 @@ export default async function TaxPage() {
   }
   const [growData, where, goalOptions, wallets] = await Promise.all([tax.grow(user.id), tax.whereToInvest(), goals.options(user.id), tracker.listWallets(user.id)]);
   const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+  // One-line summary for "Grow your money": the best option vs leaving the money idle, in today's money.
+  const growRows = growData.calculator.rows;
+  const bestGrow = growRows.reduce((a, b) => (b.real > a.real ? b : a), growRows[0]);
+  const idleGrow = growRows.find((r) => r.key === "IDLE");
 
   return (
     <>
@@ -51,10 +57,12 @@ export default async function TaxPage() {
             <Chip tone="ink">{p.profile.categoryLabel}</Chip>
           </div>
           <p className="num mt-2 text-[40px] font-bold leading-none">{p.payableText}</p>
-          <p className="mt-2 text-sm text-nav">Tax {p.grossText} − rebate {p.rebateText} (minimum tax {p.minimumText})</p>
           <div className="mt-6 flex justify-between text-[15px] font-semibold"><span>Rebate earned {p.rebateText}</span><span>of {p.bestRebateText} possible</span></div>
           <Progress value={p.rebatePercent} className="mt-2 h-3" barClass="bg-green" />
-          <p className="mt-3 text-xs text-nav">{p.rule} Eligible invested so far: {p.investedText}; the full rebate needs {p.investForBestText}.</p>
+          <Reveal label="How the rebate works" hideLabel="Hide" className="mt-4">
+            <p className="text-sm text-nav">Tax {p.grossText} − rebate {p.rebateText} (minimum tax {p.minimumText})</p>
+            <p className="mt-2 text-xs leading-5 text-nav">{p.rule} Eligible invested so far: {p.investedText}; the full rebate needs {p.investForBestText}.</p>
+          </Reveal>
         </Card>
 
         <Card>
@@ -67,14 +75,17 @@ export default async function TaxPage() {
           {p.whatToInvest.plan.length > 0 && (
             <>
               <p className="caption mt-4">Suggested for a {p.whatToInvest.profile.toLowerCase()} profile</p>
-              <ul className="mt-2 space-y-2">
-                {p.whatToInvest.plan.map((w) => (
-                  <li key={w.key} className="flex items-center justify-between gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
+              <ShowMore
+                className="mt-2 space-y-2"
+                initial={2}
+                noun="more options"
+                items={p.whatToInvest.plan.map((w) => (
+                  <div key={w.key} className="flex items-center justify-between gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
                     <span>{w.name}</span>
                     <span className="flex items-center gap-2"><b className="num">{w.amountText}</b><InvestmentButton p={p} goals={goalOptions} wallets={walletOptions} preset={{ optionKey: w.key, amount: w.amount }} /></span>
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              />
               {p.whatToInvest.uncoveredText && <p className="mt-2 text-xs text-amber">{p.whatToInvest.uncoveredText} has no room left in the eligible options this year.</p>}
             </>
           )}
@@ -84,7 +95,12 @@ export default async function TaxPage() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <h2 className="text-lg font-semibold">How your tax is worked out</h2>
-          <div className="mt-3 space-y-1.5 text-[13px]">
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-inner bg-white p-4"><p className="text-xs text-secondary">Taxable income</p><p className="num mt-1 text-xl font-bold">{p.income.taxableText}</p></div>
+            <div className="rounded-inner bg-white p-4"><p className="text-xs text-secondary">Tax before rebate</p><p className="num mt-1 text-xl font-bold">{p.grossText}</p></div>
+          </div>
+          <Reveal label="See the slabs" hideLabel="Hide the slabs" className="mt-3">
+          <div className="space-y-1.5 text-[13px]">
             <Line label="Salary + festival bonus" value={p.income.salaryText} />
             <Line label="Salary exemption (⅓ of salary, capped)" value={`− ${p.income.exemptionText}`} />
             <Line label="Freelance / business income" value={p.income.businessText} />
@@ -103,21 +119,28 @@ export default async function TaxPage() {
             </tbody>
           </table>
           </div>
+          </Reveal>
         </Card>
 
         <Card>
-          <h2 className="text-lg font-semibold">Invested this year</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Invested this year</h2>
+            <b className="num text-xl">{p.investedText}</b>
+          </div>
           {p.investments.length === 0 && <p className="mt-3 text-sm text-secondary">Nothing marked yet. Mark DPS installments, Sanchayapatra or bonds as you buy them.</p>}
-          <ul className="mt-3 space-y-1.5">
-            {p.investments.map((i) => (
-              <li key={i.id} className="flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
+          <ShowMore
+            className="mt-3 space-y-1.5"
+            initial={3}
+            noun="more"
+            items={p.investments.map((i) => (
+              <div key={i.id} className="flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-[13px]">
                 <span className="min-w-0 flex-1 truncate">{i.option}{i.note && <span className="text-secondary"> · {i.note}</span>}</span>
                 <span className="text-xs text-secondary">{i.label}</span>
                 <b className="num">{i.amountText}</b>
                 <DeleteInvestment id={i.id} />
-              </li>
+              </div>
             ))}
-          </ul>
+          />
         </Card>
       </div>
 
@@ -129,14 +152,24 @@ export default async function TaxPage() {
           </div>
           <RiskQuizButton quiz={p.quiz} current={p.profile.riskProfile} />
         </div>
-        <GrowCalculator initial={growData} />
+        {bestGrow && idleGrow && (
+          <p className="mt-3 text-sm leading-6 text-nav">
+            {growRows[0]?.paidInText} paid in over {growData.calculator.years} years becomes <b className="num text-green">{bestGrow.realText}</b> in {bestGrow.name.toLowerCase()}, but only <b className="num text-red">{idleGrow.realText}</b> if it sits idle (in today&apos;s money).
+          </p>
+        )}
+        <Reveal label="Open the growth calculator" hideLabel="Close the calculator" className="mt-3">
+          <GrowCalculator initial={growData} />
+        </Reveal>
       </Card>
 
       <Card className="mt-4">
         <h2 id="where" className="scroll-mt-24 text-lg font-semibold">Where to invest</h2>
         <p className="text-xs text-secondary">Where to buy each option, what it pays, the minimum and the papers you need</p>
-        <div className="mt-4 space-y-2">
-          {where.map((o) => (
+        <ShowMore
+          className="mt-4 space-y-2"
+          initial={3}
+          noun="more options"
+          items={where.map((o) => (
             <details key={o.key} className="group rounded-inner bg-white p-4">
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 font-semibold">{o.name}</span>
@@ -158,7 +191,7 @@ export default async function TaxPage() {
               </div>
             </details>
           ))}
-        </div>
+        />
         <p className="mt-3 text-xs text-secondary">General information, not a recommendation of any provider. Confirm current rates with the provider.</p>
       </Card>
     </>

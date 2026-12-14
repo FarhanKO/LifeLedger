@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import type { Category, Wallet } from "@/components/tracker/types";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { useViewMode, useViewState } from "@/components/ui/Reveal";
 import { BillModal } from "./BillModal";
 import { EventModal, SetAsideModal } from "./EventModals";
 import type { BalanceCheck, BigEvent, CalendarItem, CalendarMonth, CalendarStatus, Upcoming } from "./types";
@@ -89,8 +90,11 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
       return `Synced ${res.billsSynced} bills and ${res.eventsSynced} big events to Google Calendar.`;
     });
 
-  const shown = upcoming.items.slice(0, 6);
-  const more = upcoming.items.slice(6);
+  // Upcoming list: the next 4 bills (Simple view) or all of them (Detailed view / "Show all").
+  const { mode } = useViewMode();
+  const [allUpcoming, setAllUpcoming] = useViewState((m) => m === "detailed");
+  const shown = allUpcoming ? upcoming.items : upcoming.items.slice(0, 4);
+  const more = upcoming.items.slice(shown.length);
   const event = events[0];
 
   return (
@@ -201,7 +205,12 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
               {upcoming.items.length === 0 && <p className="rounded-inner bg-white p-4 text-center text-sm text-secondary">Nothing due in the next 30 days.</p>}
             </div>
             {more.length > 0 && (
-              <p className="mt-3 truncate text-xs text-secondary">+ {more.length} more · {more.slice(0, 3).map((m) => m.shortName).join(", ")}…</p>
+              <button onClick={() => setAllUpcoming(true)} className="mt-3 block w-full truncate text-left text-xs text-secondary hover:text-primary">
+                <b className="font-semibold text-blue">Show {more.length} more</b> · {more.slice(0, 3).map((m) => m.shortName).join(", ")}{more.length > 3 ? "…" : ""}
+              </button>
+            )}
+            {allUpcoming && upcoming.items.length > 4 && mode === "simple" && (
+              <button onClick={() => setAllUpcoming(false)} className="mt-3 text-xs font-semibold text-blue hover:underline">Show less</button>
             )}
           </Card>
 

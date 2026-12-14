@@ -1,10 +1,12 @@
 // Member 4 · Shifat — Remittance Yield Tracker (ExchangeRate API) and the MFS cash-out optimizer.
 // Every remittance stores the market rate of its day, so the hidden cost (spread + fees) can be shown.
+// Simple view: totals, rates and the channel ranking; the full transfer table and the calculator open on demand.
 import { AddRemittanceButton, CashOutCalculator, DeleteRemittance } from "@/components/household/RemittanceActions";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
 import { initials } from "@/components/ui/initials";
 import { Card, Chip, Empty } from "@/components/ui/primitives";
+import { Reveal, ShowMore } from "@/components/ui/Reveal";
 import { today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as household from "@/server/modules/household/service";
@@ -36,11 +38,14 @@ export default async function RemittancesPage() {
             <h2 className="text-lg font-semibold">Today&apos;s market rates</h2>
             <Chip tone={fx.source === "exchangerate-api" ? "green" : "neutral"} dot>{fx.source === "exchangerate-api" ? "ExchangeRate API" : "Offline rates"}</Chip>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {fx.rates.map((r) => (
+          <ShowMore
+            className="mt-3 grid grid-cols-2 gap-2"
+            initial={4}
+            noun="more currencies"
+            items={fx.rates.map((r) => (
               <div key={r.currency} className="rounded-[14px] bg-white px-3.5 py-2.5"><p className="text-xs text-secondary">1 {r.currency}</p><p className="num font-semibold">{r.text}</p></div>
             ))}
-          </div>
+          />
           <p className="mt-3 text-xs text-secondary">Cached once a day · {fx.day}</p>
         </Card>
       </div>
@@ -65,7 +70,19 @@ export default async function RemittancesPage() {
         {data.remittances.length === 0 ? (
           <div className="mt-3"><Empty icon="send" text="Add money received from abroad — freelance payouts, family abroad — to see the rate you really got." /></div>
         ) : (
-          <div className="mt-3 overflow-x-auto rounded-inner bg-white">
+          <>
+          {/* Simple view: the latest three as one line each; the full table (rates, fees, incentive) is one click away. */}
+          <ul className="mt-3 space-y-2">
+            {data.remittances.slice(0, 3).map((r) => (
+              <li key={r.id} className="flex items-center gap-3 rounded-inner bg-white px-4 py-3 text-[13px]">
+                <span className="min-w-0 flex-1"><b className="font-semibold">{r.foreignText}</b> via {r.channelName}<span className="block text-xs text-secondary">{r.dateLabel}</span></span>
+                <b className="num">{r.netText}</b>
+                <Chip tone={r.yieldPct >= 99 ? "green" : r.yieldPct >= 97 ? "amber" : "red"}>{r.yieldPct}%</Chip>
+              </li>
+            ))}
+          </ul>
+          <Reveal label={`See all ${data.remittances.length} transfers with rates and fees`} hideLabel="Hide the table" className="mt-3">
+          <div className="overflow-x-auto rounded-inner bg-white">
             <table className="w-full min-w-[760px] text-left text-[13px]">
               <thead className="text-xs text-secondary">
                 <tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Sent</th><th className="px-4 py-3">Channel</th><th className="px-4 py-3 text-right">Market vs you</th><th className="px-4 py-3 text-right">Fees</th><th className="px-4 py-3 text-right">Incentive</th><th className="px-4 py-3 text-right">Net</th><th className="px-4 py-3 text-right">Yield</th><th /></tr>
@@ -87,6 +104,8 @@ export default async function RemittancesPage() {
               </tbody>
             </table>
           </div>
+          </Reveal>
+          </>
         )}
         <p className="mt-3 text-xs text-secondary">Yield = what reached you (with the 2.5% incentive) ÷ the market value of the foreign amount that day.</p>
       </Card>
@@ -94,7 +113,9 @@ export default async function RemittancesPage() {
       <Card className="mt-4">
         <h2 className="text-lg font-semibold">Cheapest way to cash out</h2>
         <p className="text-xs text-secondary">bKash, Nagad and Rocket fees compared — agent, ATM or bank transfer</p>
-        <CashOutCalculator />
+        <Reveal label="Open the calculator" hideLabel="Close the calculator" className="mt-3">
+          <CashOutCalculator />
+        </Reveal>
       </Card>
     </>
   );

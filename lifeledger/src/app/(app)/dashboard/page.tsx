@@ -1,5 +1,7 @@
 // Member 1 · Farhan — Cash-Flow Analysis & Financial Health Dashboard, with the shared Insights Engine
 // (Safe to Spend, Things to Know, Suggestions). Every figure comes from the cashflow and insights services.
+// Layout follows "headline first": each card shows one big number and a sentence; the breakdowns sit behind
+// "Show details" (Reveal) and open when the user clicks the number, or all at once in Detailed view.
 import Link from "next/link";
 import { CompareBars } from "@/components/charts/Charts";
 import { ExplainButton } from "@/components/dashboard/Explain";
@@ -9,6 +11,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { BUCKET_BAR, Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { Reveal, ShowMore } from "@/components/ui/Reveal";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as insights from "@/server/engine/insights/service";
 import * as cashflow from "@/server/modules/cashflow/service";
@@ -46,6 +49,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const safe = insight.safeToSpend;
   const link = (m: string, p: string) => `/dashboard?month=${m}&period=${p}`;
   const incomeTotal = Math.max(1, flow.totals.income.amount);
+  // Health summary: how many indicators are green / amber / red, and the one to work on first (red before amber).
+  const healthCount = { green: 0, amber: 0, red: 0 };
+  for (const h of health.indicators) if (h.tone in healthCount) healthCount[h.tone as keyof typeof healthCount]++;
+  const worst = health.indicators.find((h) => h.tone === "red") ?? health.indicators.find((h) => h.tone === "amber");
 
   return (
     <>
@@ -73,39 +80,45 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {safe.amount > 0 && <span className="text-sm text-nav">≈ {safe.perDayText} a day</span>}
           </p>
           <p className="mt-3 max-w-xl text-sm leading-6 text-nav">{safe.text}</p>
-          <ExplainButton subject="safe" itemKey="safe" className="mt-2" />
-          <div className="mt-5 grid gap-2 sm:grid-cols-2">
-            {safe.parts.map((p) => (
-              <div key={p.label} className="flex items-center justify-between gap-3 rounded-[14px] bg-white/70 px-3.5 py-2.5 text-[13px]">
-                <span className="text-nav">{p.label}</span>
-                <b className="num whitespace-nowrap">{p.sign} {p.text}</b>
-              </div>
-            ))}
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <ExplainButton subject="safe" itemKey="safe" />
           </div>
+          <Reveal label="How this is worked out" hideLabel="Hide the working" className="mt-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {safe.parts.map((p) => (
+                <div key={p.label} className="flex items-center justify-between gap-3 rounded-[14px] bg-white/70 px-3.5 py-2.5 text-[13px]">
+                  <span className="text-nav">{p.label}</span>
+                  <b className="num whitespace-nowrap">{p.sign} {p.text}</b>
+                </div>
+              ))}
+            </div>
+          </Reveal>
         </Card>
 
         {/* Things to Know */}
         <Card>
           <h2 className="text-lg font-semibold">Things to know</h2>
           {insight.thingsToKnow.length === 0 && <p className="mt-3 text-sm text-secondary">Nothing needs your attention today.</p>}
-          <ul className="mt-3 space-y-2">
-            {insight.thingsToKnow.map((t) => (
-              <li key={t.key} className="rounded-inner bg-white p-3.5">
+          <ShowMore
+            className="mt-3 space-y-2"
+            initial={2}
+            noun="more to know"
+            items={insight.thingsToKnow.map((t) => (
+              <div key={t.key} className="rounded-inner bg-white p-3.5">
                 <p className="flex items-center gap-2 text-sm font-semibold"><span className={cx("size-2 shrink-0 rounded-full", DOT[t.tone] ?? "bg-blue")} />{t.title}</p>
                 <p className="mt-1 text-xs leading-5 text-nav">{t.text}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
                   {t.link && <Link href={t.link} className="inline-flex items-center gap-1 text-xs font-semibold text-blue hover:underline">{t.linkLabel}<Icon name="arrow-right" size={13} /></Link>}
                   <ExplainButton subject="thing" itemKey={t.key} />
                 </div>
-              </li>
+              </div>
             ))}
-          </ul>
+          />
 
           {/* News & reads — NewsData.io articles, ordered by the user's own money topics */}
           {news.length > 0 && (
-            <>
-              <h3 className="mt-5 text-xs font-semibold uppercase tracking-wide text-secondary">News &amp; reads</h3>
-              <ul className="mt-2 space-y-2">
+            <Reveal label={`News & reads (${news.length})`} hideLabel="Hide news" className="mt-4 border-t border-line pt-4">
+              <ul className="space-y-2">
                 {news.map((n) => (
                   <li key={n.id} className="rounded-inner bg-white p-3.5">
                     <a href={n.link} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold leading-5 hover:underline">{n.title}</a>
@@ -114,23 +127,33 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </li>
                 ))}
               </ul>
-            </>
+            </Reveal>
           )}
         </Card>
+      </div>
+
+      {/* At a glance: four headline numbers. Clicking one jumps to its card and opens the breakdown. */}
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Glance href="#cashflow-details" label={`Left over · ${flow.label}`} value={flow.totals.leftOver.text} tone={flow.totals.leftOver.positive ? "text-green" : "text-red"} sub="after spending and saving" />
+        <Glance href="#health-details" label="Health checks" value={`${healthCount.green} of ${health.indicators.length}`} sub="on target" />
+        <Glance href="#month-end-details" label="End of month" value={forecast.closingText} tone={forecast.negative ? "text-red" : undefined} sub="expected in your wallets" />
+        {model.ready
+          ? <Glance href="#ml-details" label="Overspend risk" value={`${model.risk.pct}%`} sub={model.risk.band} />
+          : <Glance href="#patterns" label="Spending patterns" value={String(pattern.items.length)} sub="things we noticed" />}
       </div>
 
       {/* Suggestions */}
       <Card className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Suggestions for you</h2>
-          <span className="text-xs text-secondary">Ranked by impact and urgency · your 👍 / 👎 change the order</span>
+          <span className="text-xs text-secondary" title="Ranked by impact and urgency · your 👍 / 👎 change the order">Most important first</span>
         </div>
         <Suggestions items={insight.suggestions} />
       </Card>
 
       {/* Cash-flow analysis */}
       <Card className="mt-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div id="cashflow" className="flex scroll-mt-24 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-semibold">Cash flow · {flow.label}</h2>
             <p className="text-xs text-secondary">Income by source and where it went, by bucket</p>
@@ -146,7 +169,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Income" value={flow.totals.income.text} sub={flow.vsPrevious.incomePct === null ? "—" : `${flow.vsPrevious.incomePct > 0 ? "+" : ""}${flow.vsPrevious.incomePct}% ${flow.compareLabel}`} />
           <Stat label="Spent" value={flow.totals.spent.text} sub={flow.vsPrevious.spentPct === null ? "—" : `${flow.vsPrevious.spentPct > 0 ? "+" : ""}${flow.vsPrevious.spentPct}% ${flow.compareLabel}`} />
           <Stat label="Saved" value={flow.totals.saved.text} sub="Savings + goals" />
@@ -154,7 +177,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Stat label="Left over" value={flow.totals.leftOver.text} sub={`${flow.vsPrevious.leftOverText} ${flow.compareLabel}`} tone={flow.totals.leftOver.positive ? "text-green" : "text-red"} />
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Reveal id="cashflow-details" label="Where it came from and where it went" hideLabel="Hide the breakdown" className="mt-4">
+        <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-inner bg-white p-4">
             <p className="caption">Money in</p>
             {flow.flow.sources.length === 0 && <p className="mt-2 text-sm text-secondary">No income recorded in this period.</p>}
@@ -196,15 +220,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           </div>
         )}
+        </Reveal>
       </Card>
 
       {/* Health indicators */}
       <Card className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Financial health · {health.label}</h2>
-          <span className="text-xs text-secondary">Green = on target · amber = close · red = needs work</span>
+          <div className="flex flex-wrap gap-1.5">
+            <Chip tone="green" dot>{healthCount.green} on target</Chip>
+            {healthCount.amber > 0 && <Chip tone="amber" dot>{healthCount.amber} close</Chip>}
+            {healthCount.red > 0 && <Chip tone="red" dot>{healthCount.red} need work</Chip>}
+          </div>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {worst && <p className="mt-3 text-sm leading-6 text-nav">Focus on <b className="text-primary">{worst.label.toLowerCase()}</b>: {worst.valueText} now, target {worst.target}.</p>}
+        <Reveal id="health-details" label={`See all ${health.indicators.length} checks`} hideLabel="Hide the checks" className="mt-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {health.indicators.map((h) => (
             <div key={h.key} className="rounded-inner bg-white p-4">
               <div className="flex items-center justify-between gap-2">
@@ -216,6 +247,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
           ))}
         </div>
+        </Reveal>
       </Card>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -236,11 +268,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <h2 className="text-lg font-semibold">End-of-month forecast</h2>
           <p className={cx("num mt-3 text-[32px] font-bold leading-none", forecast.negative && "text-red")}>{forecast.closingText}</p>
           <p className="mt-2 text-sm leading-6 text-nav">{forecast.text}</p>
-          <div className="mt-4 space-y-2 text-[13px]">
+          <Reveal id="month-end-details" label="How we got this" hideLabel="Hide the working" className="mt-3">
+          <div className="space-y-2 text-[13px]">
             <Row label="In your wallets now" value={forecast.walletsText} />
             <Row label="Bills still due this month" value={`− ${forecast.billsDueText}`} />
             <Row label={`Day-to-day spending × ${forecast.daysLeft} days (${forecast.paceText}/day)`} value={`− ${forecast.spendAheadText}`} />
           </div>
+          </Reveal>
         </Card>
       </div>
 
@@ -254,8 +288,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <p className="mt-3 rounded-inner bg-white p-4 text-sm text-secondary">{model.reason}</p>
         ) : (
           <>
-            <p className="mt-1 text-xs text-secondary">{model.model.text}</p>
-            <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-inner bg-white p-4">
+                <p className="text-xs text-secondary">Spending forecast · {model.nextMonth.label}</p>
+                <p className="num mt-1 text-2xl font-bold">{model.nextMonth.amountText}</p>
+                <p className="mt-0.5 text-[11px] text-secondary">{model.nextMonth.changeText}</p>
+              </div>
+              <div className="rounded-inner bg-white p-4">
+                <div className="flex items-center justify-between gap-2"><p className="text-xs text-secondary">Overspend risk</p><Chip tone={model.risk.tone as Tone} dot>{model.risk.band}</Chip></div>
+                <p className="num mt-1 text-2xl font-bold">{model.risk.pct}%</p>
+                <Progress value={model.risk.pct} className="mt-2 h-1.5 !bg-card" barClass={BAR[model.risk.tone]} />
+              </div>
+              <div className="rounded-inner bg-white p-4">
+                <p className="text-xs text-secondary">Compared with {model.peers.count} households like you</p>
+                <p className="mt-1 text-[13px] leading-5 text-nav">{model.peers.text}</p>
+              </div>
+            </div>
+            <Reveal id="ml-details" label="See the drivers and comparison" hideLabel="Hide the model details" className="mt-4">
+            <p className="text-xs text-secondary">{model.model.text}</p>
+            <div className="mt-3 grid gap-4 lg:grid-cols-3">
               <div className="rounded-inner bg-white p-4">
                 <p className="caption">Spending forecast</p>
                 {[model.thisMonth, model.nextMonth].map((f) => (
@@ -302,6 +353,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <p className="mt-1 text-[11px] text-secondary">Coloured bar = you · grey = similar households (share of income, last 6 months)</p>
               </div>
             </div>
+            </Reveal>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] text-secondary">{model.model.source}. Estimates, not advice.</span>
               <ExplainButton subject="forecast" itemKey="forecast" />
@@ -314,14 +366,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {/* Patterns */}
         <Card>
           <h2 id="patterns" className="scroll-mt-24 text-lg font-semibold">Spending patterns</h2>
-          <ul className="mt-3 space-y-2">
-            {pattern.items.map((p) => (
-              <li key={p.key} className="rounded-inner bg-white p-3.5">
+          <ShowMore
+            className="mt-3 space-y-2"
+            initial={2}
+            noun="more patterns"
+            items={pattern.items.map((p) => (
+              <div key={p.key} className="rounded-inner bg-white p-3.5">
                 <p className="flex items-center gap-2 text-sm font-semibold"><span className={cx("size-2 rounded-full", DOT[p.tone])} />{p.title}</p>
                 <p className="mt-1 text-xs leading-5 text-nav">{p.text}</p>
-              </li>
+              </div>
             ))}
-          </ul>
+          />
         </Card>
 
         {/* Income stability */}
@@ -331,7 +386,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             {pattern.stability.cvPercent !== null && <Chip tone={STABILITY_TONE[pattern.stability.label]} dot>{pattern.stability.label}</Chip>}
           </div>
           <p className="mt-2 text-sm leading-6 text-nav">{pattern.stability.text}</p>
-          <div className="mt-4 flex h-[120px] items-end justify-between gap-2">
+          <Reveal label="See the last 6 months" hideLabel="Hide the months" className="mt-3">
+          <div className="flex h-[120px] items-end justify-between gap-2">
             {pattern.stability.months.map((m) => {
               const max = Math.max(1, ...pattern.stability.months.map((x) => x.income));
               return (
@@ -343,6 +399,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             })}
           </div>
           {pattern.stability.safeBaselineText && <p className="mt-3 text-xs text-secondary">Safe baseline (lowest month of the last 6): <b className="text-primary">{pattern.stability.safeBaselineText}</b></p>}
+          </Reveal>
         </Card>
       </div>
 
@@ -351,18 +408,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Card className="mt-4">
           <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Action plan from {plan.counsellor}</h2><Chip tone="ink">{plan.done} of {plan.total} done</Chip></div>
           <Progress value={plan.percent} className="mt-3" barClass="bg-green" />
-          <ul className="mt-3 space-y-1.5 text-sm">
-            {plan.tasks.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2">
+          <ShowMore
+            className="mt-3 space-y-1.5 text-sm"
+            initial={3}
+            noun="more tasks"
+            items={plan.tasks.map((t) => (
+              <div key={t.id} className="flex items-center justify-between gap-2">
                 <span className={cx(t.done && "text-secondary line-through")}>{t.title}</span>
                 <Chip tone={t.tone as Tone}>{t.due}</Chip>
-              </li>
+              </div>
             ))}
-          </ul>
+          />
           <Button size="sm" variant="soft" icon="chevron-right" className="mt-3" href={`/sessions?id=${plan.bookingId}`}>Open the session</Button>
         </Card>
       )}
     </>
+  );
+}
+
+/** A headline number that links to its card's breakdown (the link opens the Reveal with that id). */
+function Glance({ href, label, value, sub, tone }: { href: string; label: string; value: string; sub: string; tone?: string }) {
+  return (
+    <a href={href} className="group rounded-[20px] bg-card p-4 transition-colors hover:bg-active sm:p-5">
+      <p className="truncate text-xs text-secondary">{label}</p>
+      <p className={cx("num mt-1.5 text-[22px] font-bold leading-tight sm:text-[26px]", tone)}>{value}</p>
+      <p className="mt-1 flex items-center justify-between gap-1 text-[11px] text-secondary">
+        <span className="truncate">{sub}</span>
+        <Icon name="chevron-right" size={14} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
+      </p>
+    </a>
   );
 }
 

@@ -6,6 +6,7 @@ import { api } from "@/components/api";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { BUCKET_BAR, BUCKET_TONE, Button, Card, Chip, IconTile, cx } from "@/components/ui/primitives";
+import { useViewState } from "@/components/ui/Reveal";
 import { EditTransactionModal } from "./EditTransactionModal";
 import { ImportCsvModal } from "./ImportCsvModal";
 import { QuickAdd } from "./QuickAdd";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 const WALLET_ICON: Record<string, string> = { CASH: "banknote", MOBILE: "smartphone", BANK: "landmark" };
+const PAGE = 10; // rows shown at first, and added by each "Load more" (Detailed view shows every loaded row)
 
 export function TransactionsView({ wallets, summary, transactions, categories, rules, recurring, today, monthRange }: Props) {
   const router = useRouter();
@@ -37,6 +39,8 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
   const [importing, setImporting] = useState(false);
   const [walletModal, setWalletModal] = useState<Wallet | "new" | null>(null);
   const [quickType, setQuickType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
+  // How many rows are on screen. New filters or a new view mode start again from the first page.
+  const [visible, setVisible] = useViewState((mode) => (mode === "detailed" ? Infinity : PAGE), filters);
 
   // Date-range presets for the filter pill.
   const ranges: Record<string, { label: string; from?: string; to?: string }> = {
@@ -176,7 +180,7 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
             <span>Date</span><span>Description</span><span>Bucket</span><span>Wallet</span><span className="text-right">Amount</span>
           </div>
           <div className={cx("mt-1 divide-y divide-line transition-opacity", loading && "opacity-60")}>
-            {list.transactions.map((t) => (
+            {list.transactions.slice(0, visible).map((t) => (
               <button key={t.id} onClick={() => setEditing(t)} className="grid w-full grid-cols-[1fr_auto] items-center gap-3 px-1 py-2.5 text-left hover:bg-white/50 md:grid-cols-[64px_1fr_124px_96px_92px]">
                 <span className="hidden text-[13px] text-secondary md:block">{t.dateLabel}</span>
                 <span className="flex min-w-0 items-center gap-3">
@@ -206,7 +210,14 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
             </div>
           )}
           {error && <p className="mt-3 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
-          <p className="mt-3 text-xs text-muted">Showing {list.count} of {list.total} · click a row to edit or delete it</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted">Showing {Math.min(visible, list.count)} of {list.total} · click a row to edit or delete it</p>
+            {visible < list.count && (
+              <Button size="sm" variant="soft" icon="chevron-down" onClick={() => setVisible(visible + PAGE)}>
+                Load {Math.min(PAGE, list.count - visible)} more
+              </Button>
+            )}
+          </div>
         </Card>
 
         <div className="space-y-4">

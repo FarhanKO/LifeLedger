@@ -8,6 +8,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Progress, cx } from "@/components/ui/primitives";
+import { Reveal } from "@/components/ui/Reveal";
 import { monthKey, today } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as emergency from "@/server/modules/emergency/service";
@@ -134,7 +135,8 @@ export default async function EmergencyFundPage() {
 
         <Card>
           <h2 className="text-lg font-semibold">What drives your score</h2>
-          <div className="mt-4 space-y-4">
+          <Reveal label={`See the ${ef.score.drivers.length} parts and the last 6 months`} hideLabel="Hide the breakdown" className="mt-3">
+          <div className="space-y-4">
             {ef.score.drivers.map((d) => (
               <div key={d.label}>
                 <div className="flex justify-between text-[13px]"><span>{d.label} · weight {d.weight}%</span><b>{d.points.toFixed(1)} pts</b></div>
@@ -151,7 +153,8 @@ export default async function EmergencyFundPage() {
               </div>
             ))}
           </div>
-          <div className="mt-5 rounded-inner bg-ink p-4 text-white">
+          </Reveal>
+          <div className="mt-4 rounded-inner bg-ink p-4 text-white">
             <p className="flex items-center gap-2 text-sm font-semibold"><Icon name="zap" size={16} />Best single action</p>
             <p className="mt-1.5 text-xs leading-5 text-white/80">{ef.bestAction.text}</p>
             {ef.bestAction.key === "SAVE_MORE" && <FundButton kind="auto" wallets={wallets} suggested={3000} size="sm" className="mt-3" />}

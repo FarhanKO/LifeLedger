@@ -1,8 +1,9 @@
-// Top bar from Figma: search pill, date, "Ask LifeLedger AI", bell, avatar.
+// Top bar from Figma: search pill, Simple/Detailed switch, date, "Ask LifeLedger AI", bell, avatar.
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { AlertBell } from "@/components/alerts/AlertBell";
 import { Icon } from "@/components/ui/Icon";
+import { ViewToggle } from "@/components/ui/Reveal";
 import { fmtLong, today } from "@/server/core/time";
 import { SESSION_COOKIE, verifyToken } from "@/server/core/token";
 
@@ -16,7 +17,8 @@ export async function TopBar({ search, initials }: { search: string; initials: s
         <Icon name="search" size={19} />
         <input className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder={search} aria-label="Search" />
       </label>
-      <div className="ml-auto hidden items-center gap-4 sm:flex">
+      <ViewToggle className="sm:ml-auto lg:ml-0" />
+      <div className="hidden items-center gap-4 sm:flex lg:ml-auto">
         <span className="text-[13px] text-secondary">{fmtLong(today())}</span>
         {isUser && (
           <Link href="/assistant" className="flex h-10 items-center gap-2 rounded-full bg-active px-4 text-[13px] font-semibold hover:bg-[#cfdcf7]">

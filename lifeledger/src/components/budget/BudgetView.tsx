@@ -1,12 +1,14 @@
 "use client";
 // The month's plan: KPIs, the plan in priority order (lock / edit a line), unplanned spending, and the
 // side cards (rebalancer, catch-up, surplus, trade-off). Every change calls the REST API, then the page refreshes.
+// In Simple view each priority group is one summary row (click to open its lines); over-budget lines always show.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
+import { useViewState } from "@/components/ui/Reveal";
 import { BudgetSide } from "./BudgetSide";
 import type { Budget, Line, Preview, WalletOption } from "./types";
 
@@ -14,6 +16,13 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
   const router = useRouter();
   const [editing, setEditing] = useState<Line | null>(null);
   const [error, setError] = useState("");
+  // Which priority groups are open. Detailed view opens all of them; Simple view starts with all closed.
+  const [openGroups, setOpenGroups] = useViewState((mode) => new Set<number>(mode === "detailed" ? b.groups.map((g) => g.no) : []));
+  function toggleGroup(no: number) {
+    const next = new Set(openGroups);
+    if (next.has(no)) next.delete(no); else next.add(no);
+    setOpenGroups(next);
+  }
 
   async function toggleLock(l: Line) {
     setError("");
@@ -46,10 +55,29 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
             </div>
           </div>
           <div className="mt-2">
-            {b.groups.map((g) => (
+            {b.groups.map((g) => {
+              const open = openGroups.has(g.no);
+              const planned = g.lines.reduce((sum, l) => sum + l.planned, 0);
+              const spent = g.lines.reduce((sum, l) => sum + l.spent, 0);
+              const over = g.lines.filter((l) => l.state === "over");
+              // Closed group: only its over-budget lines are listed under the summary row.
+              const shown = open ? g.lines : over;
+              return (
               <div key={g.no} className="mt-3">
-                <p className="caption">{g.no} · {g.name}</p>
-                {g.lines.map((l) => (
+                <button onClick={() => toggleGroup(g.no)} aria-expanded={open} className="flex w-full items-center gap-3 rounded-[12px] py-1 text-left hover:bg-white/60">
+                  <span className="caption min-w-0 flex-1 truncate">{g.no} · {g.name}</span>
+                  {!open && (
+                    <>
+                      {over.length > 0 && <Chip tone="red">{over.length} over</Chip>}
+                      <span className="hidden h-1.5 w-24 overflow-hidden rounded-full bg-white sm:block">
+                        <span className={cx("block h-full rounded-full", spent > planned ? "bg-red" : "bg-ink")} style={{ width: `${planned > 0 ? Math.min(100, (spent / planned) * 100) : 0}%` }} />
+                      </span>
+                      <span className={cx("num whitespace-nowrap text-[13px]", spent > planned && "text-red")}>{taka(spent)} / {taka(planned)}</span>
+                    </>
+                  )}
+                  <Icon name="chevron-down" size={15} className={cx("shrink-0 text-secondary transition-transform", open && "rotate-180")} />
+                </button>
+                {shown.map((l) => (
                   <div key={l.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,210px)_1fr_150px_52px]">
                     <span className="flex min-w-0 items-center gap-2.5 text-[15px]">
                       <Icon name={l.icon} size={17} className="shrink-0 text-secondary" />
@@ -74,7 +102,8 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
                   </div>
                 ))}
               </div>
-            ))}
+              );
+            })}
             {b.unplanned.length > 0 && (
               <div className="mt-3">
                 <p className="caption text-red">Unplanned spending · {b.unplannedText}</p>
@@ -96,6 +125,9 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
     </>
   );
 }
+
+/** Group totals are added up here from the lines, so they are shown as plain taka with lakh grouping (৳1,23,456). */
+const taka = (n: number) => `৳${Math.round(n).toLocaleString("en-IN")}`;
 
 function Kpi({ label, value, sub, chip, warn }: { label: string; value: string; sub?: string; chip?: string; warn?: boolean }) {
   return (
