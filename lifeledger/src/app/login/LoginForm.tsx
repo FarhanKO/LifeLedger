@@ -5,15 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
 import { ctaClass } from "@/components/landing/Explained";
+import { GoogleButton, OrDivider } from "@/components/landing/GoogleButton";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { cx, Notice } from "@/components/ui/primitives";
 
-export function LoginForm() {
+export function LoginForm({ google, initialError }: { google: boolean; initialError: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("rafi@lifeledger.test");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -36,6 +37,13 @@ export function LoginForm() {
         <h1 className="text-[32px] font-bold leading-tight tracking-[-0.025em]">Welcome back</h1>
         <p className="mt-2 text-[15px] leading-6 text-nav">Log in to see your plan, what is safe to spend, and what is due next.</p>
       </div>
+
+      {google && (
+        <>
+          <GoogleButton id="login-google" hint="Uses your Google account instead of a password. New here? It makes your account too." />
+          <OrDivider />
+        </>
+      )}
 
       <Field label="Email">
         <input className={cx(inputClass, "!h-12 !text-[15px]")} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="username" />

@@ -8,6 +8,7 @@ import { useState } from "react";
 import { api } from "@/components/api";
 import { LANGUAGES, SPECIALIZATIONS } from "@/components/counsellors/types";
 import { ctaClass } from "@/components/landing/Explained";
+import { GoogleButton, OrDivider } from "@/components/landing/GoogleButton";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { cx, Notice } from "@/components/ui/primitives";
@@ -21,7 +22,7 @@ const ROLES: { role: Role; title: string; text: string; icon: string }[] = [
 
 const input = cx(inputClass, "!h-12 !text-[15px]");
 
-export function SignupForm({ initialRole }: { initialRole: Role }) {
+export function SignupForm({ initialRole, google }: { initialRole: Role; google: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [role, setRole] = useState<Role>(initialRole);
@@ -96,6 +97,13 @@ export function SignupForm({ initialRole }: { initialRole: Role }) {
               })}
             </div>
           </fieldset>
+          {/* Google makes USER accounts only: a counsellor's application needs the credentials form below. */}
+          {google && !counsellor && (
+            <>
+              <GoogleButton id="signup-google" label="Sign up with Google" hint="Uses your Google name and email; no password to remember. Next comes the same short setup." />
+              <OrDivider />
+            </>
+          )}
           <Field label="Full name"><input className={input} required minLength={2} value={account.name} onChange={(e) => setAccount({ ...account, name: e.target.value })} autoComplete="name" /></Field>
           <Field label="Email"><input className={input} type="email" required value={account.email} onChange={(e) => setAccount({ ...account, email: e.target.value })} autoComplete="email" /></Field>
           <Field label="Mobile (optional)" hint="11 digits, e.g. 017XXXXXXXX"><input className={input} inputMode="tel" value={account.phone} onChange={(e) => setAccount({ ...account, phone: e.target.value })} autoComplete="tel" /></Field>

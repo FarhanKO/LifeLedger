@@ -1,13 +1,13 @@
 // Runs before every request (Next.js 16 "proxy", formerly middleware).
-// 1. Pages: visitors without a valid session may open the homepage ("/"), /login and /signup; any other page
-//    sends them to /login. Logged-in people skip those three and go to their own home, and each role is kept on
+// 1. Pages: visitors without a valid session may open the homepage ("/"), /login, /signup and /mock-google; any other page
+//    sends them to /login. Logged-in people skip those and go to their own home, and each role is kept on
 //    its own pages (users: the money app · counsellors: /counsellor · admins: /admin; the community is shared).
 // 2. /api: allow Postman (web.postman.co) to call the API from the browser (CORS + preflight).
 import { NextResponse, type NextRequest } from "next/server";
 import { homeFor } from "@/server/core/home";
 import { SESSION_COOKIE, verifyToken } from "@/server/core/token";
 
-const PUBLIC_PAGES = ["/", "/login", "/signup"];
+const PUBLIC_PAGES = ["/", "/login", "/signup", "/mock-google"]; // /mock-google: the offline Google sign-in page
 
 /** Which role may open this page (null = any logged-in role). */
 function pageRole(pathname: string): string | null {

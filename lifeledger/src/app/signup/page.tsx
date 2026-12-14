@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import festive from "@/assets/landing/festive-phone.jpg";
 import { AuthShell } from "@/components/landing/AuthShell";
+import { ssoMode } from "@/server/infra/sso";
 import { SignupForm } from "./SignupForm";
 
 export const metadata: Metadata = { title: "Create your account · LifeLedger" };
@@ -16,7 +17,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       title="Your plan starts here."
       points={["Free to start, no bank details needed", "A safety target that fits your income and family", "Verified counsellors when you need a person"]}
     >
-      <SignupForm initialRole={role === "counsellor" ? "COUNSELLOR" : "USER"} />
+      <SignupForm initialRole={role === "counsellor" ? "COUNSELLOR" : "USER"} google={ssoMode() !== "off"} />
     </AuthShell>
   );
 }

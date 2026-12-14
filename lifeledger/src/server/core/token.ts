@@ -29,3 +29,13 @@ export async function verifyToken(token: string | undefined | null): Promise<Tok
     return null;
   }
 }
+
+const WEEK_SECONDS = 7 * 24 * 3600;
+
+/** The Set-Cookie value that logs the browser in with this token (7 days, same as the token itself). */
+export function sessionCookie(token: string): string {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${WEEK_SECONDS}`;
+}
+
+/** The Set-Cookie value that logs the browser out. */
+export const CLEAR_SESSION_COOKIE = `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;

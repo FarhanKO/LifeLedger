@@ -9,6 +9,9 @@ import * as emergency from "@/server/modules/emergency/service";
 import * as onboarding from "@/server/modules/onboarding/service";
 import { fillTemplate, initialsOf, slotStarts, smartMatch, specializationFor, type EmergencyType, type RiskSignals } from "./rules";
 
+/** The counsellor application form, for sign-up (accounts module) to validate — other modules only import service.ts. */
+export { applicationSchema } from "./schemas";
+
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
 const WINDOW_DAYS = 14; // slots are offered two weeks ahead

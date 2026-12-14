@@ -24,7 +24,8 @@ model User {
   name         String
   email        String   @unique
   phone        String?
-  passwordHash String
+  passwordHash String? // null for an account made with "Continue with Google"
+  googleId     String?  @unique // Google's account id (the id_token "sub"), set on the first Google sign-in
   role         Role     @default(USER)
   lifeStage    String? // set by onboarding, e.g. "Freelancer · Irregular income"
   createdAt    DateTime @default(now())

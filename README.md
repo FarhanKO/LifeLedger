@@ -30,6 +30,7 @@ Three roles: **User**, **Financial Counsellor** (verified by an admin; the only 
 | API | Used for | Switch |
 |---|---|---|
 | Google Calendar + Meet | Bill reminders, consultation links | `CALENDAR_MODE` = mock / google |
+| Google sign-in (OpenID Connect) | "Continue with Google" on log-in and sign-up | `SSO_MODE` = mock / google |
 | SSLCommerz (sandbox) | Paid consultations | `PAYMENT_MODE` = mock / sandbox |
 | Gemini | AI Money Assistant (read-only snapshot) | `AI_MODE` = mock / live |
 | Resend | Alert and digest emails | `EMAIL_MODE` = mock / resend |
