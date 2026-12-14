@@ -82,3 +82,40 @@ export function inQuietHours(time: string, start: string | null, end: string | n
   if (!start || !end || start === end) return false;
   return start < end ? time >= start && time < end : time >= start || time < end;
 }
+
+// ── Sections for the alerts popup ──
+
+export type SegmentTone = "amber" | "blue" | "red" | "green" | "violet" | "neutral";
+export type Segment = { key: string; label: string; icon: string; tone: SegmentTone; kinds: string[] };
+
+/** Every alert kind belongs to one area of money. Colours follow the buckets (Debt red, Savings green, Goals violet…). */
+export const SEGMENTS: Segment[] = [
+  { key: "spending", label: "Spending & budget", icon: "chart-pie", tone: "amber", kinds: ["BUDGET_OVERRUN", "LARGE_TX"] },
+  { key: "bills", label: "Bills & cash", icon: "calendar", tone: "blue", kinds: ["CASH_SHORTAGE"] },
+  { key: "debt", label: "Debt", icon: "hand-coins", tone: "red", kinds: ["DEBT_BURDEN"] },
+  { key: "fund", label: "Emergency fund", icon: "shield", tone: "green", kinds: ["LOW_FUND"] },
+  { key: "goals", label: "Goals", icon: "target", tone: "violet", kinds: ["GOAL_BEHIND"] },
+];
+const OTHER: Segment = { key: "other", label: "Other", icon: "bell", tone: "neutral", kinds: [] };
+
+/** The section an alert kind belongs to ("Other" for a kind no section lists). */
+export function segmentOf(kind: string): Segment {
+  return SEGMENTS.find((s) => s.kinds.includes(kind)) ?? OTHER;
+}
+
+const RANK: Record<string, number> = { CRITICAL: 0, WARNING: 1, INFO: 2 };
+
+/**
+ * Put alerts into their sections, in the order of SEGMENTS, leaving out empty sections.
+ * Inside a section: unread first, then the most severe; ties keep the order given (newest first).
+ */
+export function groupBySegment<T extends { kind: string; severity: string; read: boolean }>(alerts: T[]) {
+  return [...SEGMENTS, OTHER]
+    .map((s) => {
+      const items = alerts
+        .filter((a) => segmentOf(a.kind).key === s.key)
+        .sort((a, b) => Number(a.read) - Number(b.read) || (RANK[a.severity] ?? 3) - (RANK[b.severity] ?? 3));
+      return { key: s.key, label: s.label, icon: s.icon, tone: s.tone, count: items.length, unread: items.filter((a) => !a.read).length, alerts: items };
+    })
+    .filter((s) => s.count > 0);
+}

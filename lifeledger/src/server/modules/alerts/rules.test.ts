@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPaisa } from "@/server/core/money";
-import { budgetOverrun, cashShortage, debtBurden, goalBehind, inQuietHours, largeTransaction, lowFund } from "./rules";
+import { budgetOverrun, cashShortage, debtBurden, goalBehind, groupBySegment, inQuietHours, largeTransaction, lowFund, segmentOf } from "./rules";
 
 const tk = (n: number) => toPaisa(n);
 
@@ -44,5 +44,34 @@ describe("risk detectors", () => {
     expect(inQuietHours("06:59", "22:00", "07:00")).toBe(true);
     expect(inQuietHours("10:00", "22:00", "07:00")).toBe(false);
     expect(inQuietHours("10:00", null, null)).toBe(false);
+  });
+});
+
+describe("alert sections (the bell popup)", () => {
+  // Newest first, as the service loads them.
+  const alerts = [
+    { id: "a", kind: "GOAL_BEHIND", severity: "INFO", read: false },
+    { id: "b", kind: "LARGE_TX", severity: "WARNING", read: true },
+    { id: "c", kind: "BUDGET_OVERRUN", severity: "WARNING", read: false },
+    { id: "d", kind: "CASH_SHORTAGE", severity: "CRITICAL", read: false },
+    { id: "e", kind: "BUDGET_OVERRUN", severity: "CRITICAL", read: false },
+    { id: "f", kind: "SOMETHING_NEW", severity: "INFO", read: true },
+  ];
+
+  it("groups by area in a fixed order and leaves out empty sections", () => {
+    const sections = groupBySegment(alerts);
+    expect(sections.map((s) => s.key)).toEqual(["spending", "bills", "goals", "other"]);
+    expect(sections[0]).toMatchObject({ label: "Spending & budget", tone: "amber", count: 3, unread: 2 });
+    expect(sections[3]).toMatchObject({ count: 1, unread: 0 });
+  });
+
+  it("inside a section: unread first, then the most severe, then newest", () => {
+    expect(groupBySegment(alerts)[0].alerts.map((a) => a.id)).toEqual(["e", "c", "b"]);
+  });
+
+  it("no alerts, no sections; unknown kinds fall under Other", () => {
+    expect(groupBySegment([])).toEqual([]);
+    expect(segmentOf("LOW_FUND").key).toBe("fund");
+    expect(segmentOf("SOMETHING_NEW").key).toBe("other");
   });
 });

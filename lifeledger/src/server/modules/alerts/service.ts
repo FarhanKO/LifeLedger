@@ -14,7 +14,7 @@ import * as emergency from "@/server/modules/emergency/service";
 import * as goals from "@/server/modules/goals/service";
 import * as onboarding from "@/server/modules/onboarding/service";
 import * as tracker from "@/server/modules/tracker/service";
-import { budgetOverrun, cashShortage, debtBurden, goalBehind, inQuietHours, largeTransaction, lowFund, type Draft } from "./rules";
+import { budgetOverrun, cashShortage, debtBurden, goalBehind, groupBySegment, inQuietHours, largeTransaction, lowFund, SEGMENTS, type Draft } from "./rules";
 
 export const KIND_LABEL: Record<string, string> = {
   BUDGET_OVERRUN: "Budget overrun", CASH_SHORTAGE: "Cash shortage", DEBT_BURDEN: "Debt burden", LOW_FUND: "Low emergency fund", LARGE_TX: "Large transaction", GOAL_BEHIND: "Goal behind",
@@ -219,25 +219,29 @@ export async function simulateEvent(userId: string, deliveryId: string, type: "d
 
 // ── Reading and managing ──
 
+/** Every open alert (dismissed ones are gone) in sections, plus deliveries, preferences and channel modes. */
 export async function list(userId: string) {
   const [alerts, deliveries, p, subs] = await Promise.all([
-    prisma.alert.findMany({ where: { userId, status: "OPEN" }, orderBy: { createdAt: "desc" }, take: 40 }),
+    prisma.alert.findMany({ where: { userId, status: "OPEN" }, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.alertDelivery.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 12 }),
     prefs(userId),
     prisma.pushSubscription.count({ where: { userId } }),
   ]);
   return {
     unread: alerts.filter((a) => !a.readAt).length,
-    alerts: alerts.map((a) => ({
+    total: alerts.length,
+    // The bell popup's sections: Spending & budget, Bills & cash, Debt, Emergency fund, Goals.
+    segments: groupBySegment(alerts.map((a) => ({
       id: a.id, kind: a.kind, kindLabel: KIND_LABEL[a.kind] ?? a.kind, severity: a.severity, title: a.title, body: a.body, link: a.link, linkLabel: a.linkLabel,
       read: Boolean(a.readAt), when: fmtDay(dhakaDay(a.createdAt)),
-    })),
+    }))),
     deliveries: deliveries.map((d) => ({ id: d.id, channel: d.channel, kind: d.kind, to: d.to, subject: d.subject, mode: d.mode, status: d.status, when: fmtDay(dhakaDay(d.createdAt)), canSimulate: d.mode === "mock" && d.channel === "EMAIL" && Boolean(d.providerId) })),
     preferences: {
       dtiPct: p.dtiPct, largeTxMultiple: p.largeTxMultiple, shortageDays: p.shortageDays, fundMonths: p.fundMonths, email: p.email, push: p.push,
       quietStart: p.quietStart, quietEnd: p.quietEnd, weeklyDigest: p.weeklyDigest, mutedKinds: p.mutedKinds,
     },
-    kinds: Object.entries(KIND_LABEL).map(([key, label]) => ({ key, label })),
+    // Alert types for the settings form, in the popup's section order, with their section's icon and colour.
+    kinds: SEGMENTS.flatMap((s) => s.kinds.map((key) => ({ key, label: KIND_LABEL[key] ?? key, icon: s.icon, tone: s.tone }))),
     channels: { email: emailMode(), push: pushMode(), vapidPublicKey: vapidPublicKey(), subscriptions: subs },
   };
 }
