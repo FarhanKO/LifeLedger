@@ -6,16 +6,7 @@ import { useEffect, useState } from "react";
 import { Logo } from "@/components/shell/Sidebar";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/primitives";
-import { CtaLink, Tip } from "./Explained";
-
-export const SECTIONS = [
-  { href: "#features", label: "Features", about: "Everything LifeLedger can do, in four groups" },
-  { href: "#how-it-works", label: "How it works", about: "From sign-up to your first plan in four steps" },
-  { href: "#calculator", label: "Try it", about: "See how long your savings would last" },
-  { href: "#counsellors", label: "Counsellors", about: "Verified people you can book for advice" },
-  { href: "#privacy", label: "Privacy", about: "Who can see your data, and what we never ask for" },
-  { href: "#faq", label: "FAQ", about: "Short answers to common questions" },
-];
+import { CtaLink, SECTIONS, Tip } from "./Explained";
 
 export function Nav() {
   const [scrolled, setScrolled] = useState(false);

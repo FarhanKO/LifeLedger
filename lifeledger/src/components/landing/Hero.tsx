@@ -23,8 +23,10 @@ export function Hero() {
             <span className="grid size-6 place-items-center rounded-full bg-blue-bg text-blue"><Icon name="wallet" size={14} /></span>
             Cash, bKash, Nagad and bank in one place
           </p>
-          <h1 id="hero-title" className="mt-6 text-[clamp(2.6rem,5.6vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.035em] text-primary">
-            Spend with confidence. Be ready when life changes.
+          {/* Each sentence starts on its own line; text-balance evens out the line lengths. */}
+          <h1 id="hero-title" className="mt-6 text-[clamp(2.6rem,5.6vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.035em] text-balance text-primary">
+            <span className="block">Spend with confidence.</span>{" "}
+            <span className="block">Be ready when life changes.</span>
           </h1>
           <p className="mt-6 max-w-[34rem] text-lg leading-8 text-nav">
             LifeLedger keeps every taka in one plan. It tells you what is safe to spend, reminds you before bills are due,
@@ -72,33 +74,38 @@ function HeroVisual() {
         />
       </div>
 
-      {/* Wallets card (top left) */}
-      <div aria-hidden className={cx(floating, "left-3 top-5 w-[min(250px,64%)] animate-rise-in sm:-left-8 sm:top-12")}>
-        <p className="text-xs text-secondary">Spendable balance · 4 wallets</p>
-        <p className="num mt-1 text-[28px] font-bold leading-none tracking-tight">৳27,110</p>
-        <ul className="mt-3.5 grid grid-cols-2 gap-1.5">
-          {WALLETS.map((w) => (
-            <li key={w.name} className="rounded-[12px] bg-card px-2.5 py-2">
-              <span className="flex items-center gap-1.5 text-[11px] text-secondary"><Icon name={w.icon} size={12} />{w.name}</span>
-              <span className="num mt-0.5 block text-[13px] font-semibold">{w.amount}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {/* Emergency-fund card (right) */}
-      <div aria-hidden className={cx(floating, "right-3 top-[50%] w-[min(220px,56%)] animate-rise-in [animation-delay:120ms] sm:-right-8")}>
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-secondary">Emergency fund</p>
-          <span className="rounded-full bg-green-bg px-2 py-0.5 text-[11px] font-medium text-green">On track</span>
+      {/* Phones: the two cards sit in a row under the photo, so they never cover the face.
+          From 640px up the row wrapper disappears (sm:contents) and each card floats over the photo. */}
+      <div className="relative z-10 -mt-14 grid grid-cols-2 gap-2.5 px-3 sm:contents">
+        {/* Wallets card (top left) */}
+        <div aria-hidden className={cx(floating, "animate-rise-in sm:absolute sm:-left-8 sm:top-12 sm:w-[250px]")}>
+          <p className="text-xs text-secondary"><span className="sm:hidden">4 wallets</span><span className="hidden sm:inline">Spendable balance · 4 wallets</span></p>
+          <p className="num mt-1 text-[26px] font-bold leading-none tracking-tight sm:text-[28px]">৳27,110</p>
+          <ul className="mt-3.5 hidden grid-cols-2 gap-1.5 sm:grid">
+            {WALLETS.map((w) => (
+              <li key={w.name} className="rounded-[12px] bg-card px-2.5 py-2">
+                <span className="flex items-center gap-1.5 text-[11px] text-secondary"><Icon name={w.icon} size={12} />{w.name}</span>
+                <span className="num mt-0.5 block text-[13px] font-semibold">{w.amount}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="num mt-2 text-[11px] text-secondary sm:hidden">Cash, bKash, Nagad, bank</p>
         </div>
-        <p className="num mt-1.5 text-2xl font-bold leading-none">56%</p>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-card"><div className="h-full w-[56%] rounded-full bg-green" /></div>
-        <p className="num mt-2 text-[11px] text-secondary">৳1,12,000 of ৳2,00,000 · 8-month goal</p>
+
+        {/* Emergency-fund card (right) */}
+        <div aria-hidden className={cx(floating, "animate-rise-in [animation-delay:120ms] sm:absolute sm:-right-8 sm:top-[50%] sm:w-[220px]")}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-secondary">Emergency fund</p>
+            <span className="hidden rounded-full bg-green-bg px-2 py-0.5 text-[11px] font-medium text-green sm:inline">On track</span>
+          </div>
+          <p className="num mt-1.5 text-2xl font-bold leading-none">56%</p>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-card"><div className="h-full w-[56%] rounded-full bg-green" /></div>
+          <p className="num mt-2 text-[11px] text-secondary">৳1,12,000 of ৳2,00,000</p>
+        </div>
       </div>
 
-      {/* Bill reminder chip (bottom left) */}
-      <div aria-hidden className={cx(floating, "bottom-5 left-3 flex items-center gap-3 !rounded-full py-2.5 pl-2.5 pr-5 animate-rise-in [animation-delay:240ms] sm:bottom-8 sm:left-6")}>
+      {/* Bill reminder chip (bottom left; wide screens only) */}
+      <div aria-hidden className={cx(floating, "absolute bottom-8 left-6 hidden items-center gap-3 !rounded-full py-2.5 pl-2.5 pr-5 animate-rise-in [animation-delay:240ms] sm:flex")}>
         <span className="grid size-9 place-items-center rounded-full bg-amber-bg text-amber"><Icon name="bell" size={16} /></span>
         <span>
           <span className="block text-[13px] font-semibold leading-tight">Internet bill due in 3 days</span>
@@ -109,7 +116,7 @@ function HeroVisual() {
   );
 }
 
-const floating = "absolute rounded-[22px] bg-white/95 p-4 shadow-[0_24px_48px_-20px_rgba(20,22,31,0.35)] backdrop-blur";
+const floating = "rounded-[22px] bg-white/95 p-4 shadow-[0_24px_48px_-20px_rgba(20,22,31,0.35)] backdrop-blur";
 
 // Everyday line items, each tagged with the bucket LifeLedger files it under (same colours as the app).
 const BUCKETS = [

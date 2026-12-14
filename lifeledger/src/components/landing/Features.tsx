@@ -199,7 +199,7 @@ function HelpPreview({ counsellor: c }: { counsellor: ShowcaseCounsellor | null 
             </div>
             <Chip tone="blue">Verified Counsellor</Chip>
           </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">{c.specializations.map((s) => <Chip key={s}>{s}</Chip>)}</div>
+          <div className="mt-3 flex flex-wrap gap-1.5">{c.specializations.map((s) => <Chip key={s} className="!bg-card">{s}</Chip>)}</div>
           <p className="num mt-3 text-sm"><span className="font-semibold">{c.feeText}</span> <span className="text-secondary">for {c.minutes} minutes</span></p>
         </Panel>
       )}

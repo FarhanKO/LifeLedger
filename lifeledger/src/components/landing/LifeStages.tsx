@@ -12,7 +12,7 @@ const STAGES: { title: string; text: string; change: string; icon: string; image
   {
     title: "Students and first jobs",
     text: "A simple monthly budget, your first month of savings, and tips that explain the basics without jargon.",
-    change: "Starts with a 3-month safety goal",
+    change: "Starts with a 3-month goal",
     icon: "graduation-cap",
     image: student,
     alt: "A student working on a laptop on a park bench",
@@ -20,7 +20,7 @@ const STAGES: { title: string; text: string; change: string; icon: string; image
   {
     title: "Freelancers and changing income",
     text: "Your plan is built on your lowest month of the last six, so one slow month never breaks it.",
-    change: "+3 safety months for irregular income",
+    change: "+3 months for changing income",
     icon: "laptop",
     image: freelancer,
     alt: "A smiling young woman working on a laptop in a café",
@@ -36,7 +36,7 @@ const STAGES: { title: string; text: string; change: string; icon: string; image
   {
     title: "Supporting your parents",
     text: "Money you send home every month is planned as a fixed cost, and remittances from abroad are tracked.",
-    change: "+1 safety month per person who relies on you",
+    change: "+1 month per person you support",
     icon: "heart-handshake",
     image: parents,
     alt: "Grandparents standing together, holding their grandchild",
@@ -45,7 +45,7 @@ const STAGES: { title: string; text: string; change: string; icon: string; image
 
 export function LifeStages() {
   return (
-    <section aria-labelledby="stages-title" className="mx-auto max-w-[1200px] px-5 py-20 sm:px-8 lg:py-28">
+    <section aria-labelledby="stages-title" className="mx-auto max-w-[1200px] px-5 pt-20 sm:px-8 lg:pt-28">
       <div className="grid gap-5 lg:grid-cols-2 lg:items-end lg:gap-16">
         <h2 id="stages-title" className={h2}>Built around your stage of life</h2>
         <p className="max-w-[34rem] text-[17px] leading-7 text-nav">
@@ -54,10 +54,10 @@ export function LifeStages() {
         </p>
       </div>
 
-      <ul className="-mx-5 mt-12 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 lg:gap-5">
+      <ul className="-mx-5 mt-12 flex snap-x snap-mandatory scroll-px-5 gap-4 [scrollbar-width:none] overflow-x-auto px-5 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 lg:gap-5">
         {STAGES.map((s) => (
           <li key={s.title} className="w-[80%] shrink-0 snap-start sm:w-auto">
-            <article className="relative flex aspect-[3/4] flex-col justify-end overflow-hidden rounded-[28px] bg-ink text-white">
+            <article className="relative flex aspect-[2/3] flex-col justify-end overflow-hidden rounded-[28px] bg-ink text-white">
               <Image src={s.image} alt={s.alt} fill placeholder="blur" sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 80vw" className="object-cover" />
               <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#14161f]/90 via-[#14161f]/35 to-transparent" />
               <span className="absolute left-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-ink backdrop-blur"><Icon name={s.icon} size={18} /></span>

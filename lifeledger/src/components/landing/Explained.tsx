@@ -15,8 +15,18 @@ const STYLES: Record<Variant, string> = {
   "outline-light": "border border-white/45 text-white hover:bg-white/10",
 };
 
+/** The homepage sections, for the top bar, its phone menu and the footer. */
+export const SECTIONS = [
+  { href: "#features", label: "Features", about: "Everything LifeLedger can do, in four groups" },
+  { href: "#how-it-works", label: "How it works", about: "From sign-up to your first plan in four steps" },
+  { href: "#calculator", label: "Try it", about: "See how long your savings would last" },
+  { href: "#counsellors", label: "Counsellors", about: "Verified people you can book for advice" },
+  { href: "#privacy", label: "Privacy", about: "Who can see your data, and what we never ask for" },
+  { href: "#faq", label: "FAQ", about: "Short answers to common questions" },
+];
+
 /** Section heading size shared by the homepage sections. */
-export const h2 = "text-[clamp(2rem,3.6vw,2.875rem)] font-bold leading-[1.08] tracking-[-0.03em] text-primary";
+export const h2 = "text-[clamp(2rem,3.6vw,2.875rem)] font-bold leading-[1.08] tracking-[-0.03em] text-balance text-primary";
 
 /** Shared look for the big homepage buttons (also used by plain <button>s such as the sign-up role picker). */
 export const ctaClass =

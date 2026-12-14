@@ -8,7 +8,7 @@ import {
   TriangleExclamationPoint, Tv, Upload, Users, Utensils, Video, Wallet, Wifi, X, Zap, MessageSquare, Info, Flag, Copy, MapPin, ExternalLink, UserCheck, Inbox,
   Receipt, LockOpen, Printer, Pause, ListChecks, FileText, PiggyBank, SlidersHorizontal, Undo2,
   Activity, Bot, Building2, Calculator, CalendarClock, CalendarHeart, Coins, HandCoins, HeartHandshake, Lightbulb, Mail,
-  Menu, Mic, MicOff, Milestone, Moon, Square, Percent, Plane, Send, ThumbsDown, TrendingDown, Trophy, UserPlus, type LucideIcon,
+  Menu, Mic, MicOff, Milestone, Minus, Moon, Square, Percent, Plane, Send, ThumbsDown, TrendingDown, Trophy, UserPlus, type LucideIcon,
 } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -28,7 +28,7 @@ const ICONS: Record<string, LucideIcon> = {
   "piggy-bank": PiggyBank, sliders: SlidersHorizontal, undo: Undo2,
   activity: Activity, bot: Bot, building: Building2, calculator: Calculator, "calendar-clock": CalendarClock,
   "calendar-heart": CalendarHeart, coins: Coins, "hand-coins": HandCoins, "heart-handshake": HeartHandshake, lightbulb: Lightbulb, mail: Mail,
-  menu: Menu, milestone: Milestone, moon: Moon, percent: Percent, plane: Plane, send: Send, "thumbs-down": ThumbsDown,
+  menu: Menu, milestone: Milestone, minus: Minus, moon: Moon, percent: Percent, plane: Plane, send: Send, "thumbs-down": ThumbsDown,
   "trending-down": TrendingDown, trophy: Trophy, "user-plus": UserPlus, mic: Mic, "mic-off": MicOff, stop: Square,
 };
 

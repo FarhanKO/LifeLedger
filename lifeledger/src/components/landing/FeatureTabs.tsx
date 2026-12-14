@@ -29,7 +29,7 @@ export function FeatureTabs({ groups, previews }: { groups: FeatureGroup[]; prev
 
   return (
     <>
-      <div role="tablist" aria-label="Feature groups" className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+      <div role="tablist" aria-label="Feature groups" className="-mx-5 flex snap-x scroll-px-5 gap-3 [scrollbar-width:none] overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
         {groups.map((g, i) => {
           const selected = g.key === group.key;
           return (
@@ -72,7 +72,7 @@ export function FeatureTabs({ groups, previews }: { groups: FeatureGroup[]; prev
             </li>
           ))}
         </ul>
-        <div className="hero rounded-[32px] p-4 sm:p-7">{previews[group.key]}</div>
+        <div className="hero flex flex-col justify-center rounded-[32px] p-4 sm:p-7">{previews[group.key]}</div>
       </div>
     </>
   );
