@@ -2,7 +2,7 @@
 // "today" = Mon 9 Nov 2026 (SIM_TIME). Run with: npx prisma db seed
 // Demo logins (all use DEMO_PASSWORD): rafi@lifeledger.test (user), mim@lifeledger.test (user),
 // counsellor@lifeledger.test (verified counsellor), sadia@lifeledger.test (counsellor awaiting verification),
-// karim@lifeledger.test (user), admin@lifeledger.test (admin).
+// jahid@lifeledger.test (counsellor whose application was rejected), karim@lifeledger.test (user), admin@lifeledger.test (admin).
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -382,6 +382,16 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
       about: "Six years helping women entrepreneurs and families manage microloans and weekly installments.",
       specializations: ["Debt & rescheduling", "Budgeting"], languages: ["Bangla"], fee: tk(800),
       availability: { create: [{ weekday: 1, time: "18:00" }, { weekday: 3, time: "18:00" }] },
+    },
+  });
+  // An applicant the admin turned down: his desk shows the red "not approved" banner with the admin's reason.
+  const jahid = await prisma.user.create({ data: { name: "Jahid Hasan", email: "jahid@lifeledger.test", passwordHash, role: "COUNSELLOR" } });
+  await prisma.counsellor.create({
+    data: {
+      userId: jahid.id, name: "Jahid Hasan", initials: "JH", tone: "amber", credential: "Insurance agent", experienceYears: 2, status: "REJECTED", sortOrder: 5, createdAt: dhaka(2026, 11, 2, 11),
+      reviewNote: "No recognised finance qualification yet, and the certificate number could not be verified",
+      about: "Helps families pick life and health insurance policies.",
+      specializations: ["Family planning"], languages: ["Bangla"], fee: tk(500),
     },
   });
 
