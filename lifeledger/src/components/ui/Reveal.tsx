@@ -5,7 +5,7 @@
 // - Reveal hides a breakdown behind a "Show details" button (open by default in Detailed mode).
 // - ShowMore lists the first few items and hides the rest behind "Show N more".
 // Nothing is removed from the page in Simple mode: every figure is still one click away.
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { cx } from "./primitives";
 
@@ -97,7 +97,35 @@ export function Reveal({ label = "Show details", hideLabel = "Hide details", id,
         {open ? hideLabel : label}
         <Icon name="chevron-down" size={15} className={cx("transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="mt-3">{children}</div>}
+      <Collapse open={open}><div className="pt-3">{children}</div></Collapse>
+    </div>
+  );
+}
+
+/**
+ * Opens and closes its children with a smooth height animation instead of a jump.
+ * How: a one-row grid whose row animates 0fr → 1fr (keyframes `expand` / `collapse` in globals.css); the inner div
+ * clips what doesn't fit yet. Content that starts open doesn't animate, and closed content is removed from the page
+ * once the closing animation ends (so hidden charts aren't rendered).
+ */
+export function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
+  type Phase = "closed" | "opening" | "open" | "closing";
+  const [phase, setPhase] = useState<Phase>(open ? "open" : "closed");
+  // Follow `open` during render (React's "adjust state when a prop changes" pattern).
+  if (open && (phase === "closed" || phase === "closing")) setPhase("opening");
+  if (!open && (phase === "open" || phase === "opening")) setPhase("closing");
+
+  if (phase === "closed") return null;
+  const moving = phase === "opening" || phase === "closing";
+  return (
+    <div
+      className={cx("grid", phase === "opening" && "animate-expand", phase === "closing" && "animate-collapse")}
+      onAnimationEnd={(e) => {
+        if (e.target !== e.currentTarget) return; // ignore animations inside the content
+        setPhase(phase === "closing" ? "closed" : "open");
+      }}
+    >
+      <div className={cx("min-h-0", moving && "overflow-hidden")}>{children}</div>
     </div>
   );
 }
@@ -108,11 +136,12 @@ export function ShowMore({ items, initial = 3, noun = "more", className }: { ite
 
   const hidden = items.length - initial;
   const shown = all || hidden <= 0 ? items : items.slice(0, initial);
+  const [boxRef, capture] = useHeightTransition<HTMLDivElement>(all);
   return (
     <>
-      <div className={className}>{shown}</div>
+      <div ref={boxRef} className={className}>{shown}</div>
       {hidden > 0 && (
-        <button onClick={() => setAll(!all)} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-blue hover:underline">
+        <button onClick={() => { capture(); setAll(!all); }} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-blue hover:underline">
           {all ? "Show less" : `Show ${hidden} ${noun}`}
           <Icon name="chevron-down" size={15} className={cx("transition-transform", all && "rotate-180")} />
         </button>
@@ -120,3 +149,28 @@ export function ShowMore({ items, initial = 3, noun = "more", className }: { ite
     </>
   );
 }
+
+/**
+ * Smoothly grows or shrinks a box when its content changes (works for any layout: lists, grids…).
+ * Call `capture()` just before the state change; when `trigger` changes, the box animates from the captured height
+ * to its new height (Web Animations API, with overflow hidden only while it moves).
+ */
+export function useHeightTransition<T extends HTMLElement>(trigger: unknown) {
+  const ref = useRef<T>(null);
+  const from = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const start = from.current;
+    from.current = null;
+    if (!el || start === null) return;
+    const end = el.offsetHeight;
+    if (start === end || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate(
+      [{ height: `${start}px`, overflow: "hidden" }, { height: `${end}px`, overflow: "hidden" }],
+      { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+  }, [trigger]);
+  const capture = () => { from.current = ref.current?.offsetHeight ?? null; };
+  return [ref, capture] as const;
+}
+

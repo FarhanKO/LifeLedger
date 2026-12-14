@@ -20,6 +20,9 @@ export function AlertsPopup({ onClose, place }: Props) {
   const [view, setView] = useState<"list" | "settings">("list");
   const [message, setMessage] = useState("");
   const { run, busy, error } = useAction();
+  // ✕, Escape and the backdrop play a short exit animation first; onAnimationEnd below then really closes.
+  const [closing, setClosing] = useState(false);
+  const dismiss = () => setClosing(true);
 
   const load = useCallback(
     () => api<AlertsData>("/api/alerts").then((d) => { setData(d); setLoadError(""); }).catch((e: Error) => setLoadError(e.message)),
@@ -29,10 +32,10 @@ export function AlertsPopup({ onClose, place }: Props) {
 
   // Escape closes the popup.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setClosing(true);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   /** After any change: reload the list and let the bell(s) re-count. */
   function changed() {
@@ -56,8 +59,14 @@ export function AlertsPopup({ onClose, place }: Props) {
 
   return createPortal(
     <div className="fixed inset-0 z-50" role="dialog" aria-modal aria-label="Alerts">
-      <button className="absolute inset-0 cursor-default bg-ink/40 lg:bg-ink/10" aria-label="Close alerts" tabIndex={-1} onClick={onClose} />
-      <div style={place} className="absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-[28px] bg-card shadow-xl lg:inset-x-auto lg:bottom-auto lg:max-h-[calc(100vh-120px)] lg:w-[440px] lg:rounded-outer">
+      <button className={`absolute inset-0 cursor-default bg-ink/40 lg:bg-ink/10 ${closing ? "animate-fade-out" : "animate-fade-in"}`} aria-label="Close alerts" tabIndex={-1} onClick={dismiss} />
+      <div
+        style={place}
+        className={`absolute inset-x-0 bottom-0 flex max-h-[88vh] flex-col rounded-t-[28px] bg-card shadow-xl lg:inset-x-auto lg:bottom-auto lg:max-h-[calc(100vh-120px)] lg:w-[440px] lg:origin-top-right lg:rounded-outer ${
+          closing ? "animate-sheet-down lg:animate-pop-out" : "animate-sheet-up lg:animate-pop-in"
+        }`}
+        onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) onClose(); }}
+      >
         <span className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-line lg:hidden" aria-hidden />
 
         {/* Header */}
@@ -74,7 +83,7 @@ export function AlertsPopup({ onClose, place }: Props) {
           {view === "list" && (
             <Button size="sm" variant="ghost" icon="check" disabled={busy || !data?.unread} onClick={() => run(() => api("/api/alerts/read-all", { method: "POST" }), changed)}>Mark all read</Button>
           )}
-          <button onClick={onClose} autoFocus className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label="Close"><Icon name="x" size={18} /></button>
+          <button onClick={dismiss} autoFocus className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label="Close"><Icon name="x" size={18} /></button>
         </div>
 
         {/* Body (scrolls) */}
@@ -96,7 +105,7 @@ export function AlertsPopup({ onClose, place }: Props) {
               Full alerts page and delivery log <Icon name="arrow-right" size={14} />
             </Link>
           )}
-          {data && view === "settings" && <AlertSettingsForm data={data} onSaved={settingsSaved} onCancel={() => setView("list")} />}
+          {data && view === "settings" && <div className="animate-fade-in"><AlertSettingsForm data={data} onSaved={settingsSaved} onCancel={() => setView("list")} /></div>}
         </div>
 
         {/* Footer: Settings lives here, below the list */}

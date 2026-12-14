@@ -63,7 +63,7 @@ type ButtonProps = {
 
 export function Button({ children, variant = "secondary", icon, href, size = "md", className, ...rest }: ButtonProps) {
   const classes = cx(
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[14px] font-semibold transition-colors disabled:opacity-50",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[14px] font-semibold transition-[color,background-color,transform] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100",
     size === "md" ? "h-11 px-4 text-[15px]" : "h-9 px-3 text-sm",
     BUTTON[variant],
     className,

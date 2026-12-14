@@ -53,3 +53,86 @@ body {
 .num {
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Motion ----------
+   Short, calm transitions used across the app. Each is a named Tailwind utility (animate-page-in, animate-pop-in…).
+   Entry animations use fill-mode "backwards": once they finish, no transform is left behind, so a `position: fixed`
+   child (like a Modal) is never trapped inside an animated wrapper. */
+@theme {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-page-in: page-in 320ms var(--ease-out-soft) backwards;
+  --animate-fade-in: fade-in 180ms ease-out backwards;
+  --animate-fade-out: fade-out 200ms ease-in forwards;
+  --animate-pop-in: pop-in 220ms var(--ease-out-soft) backwards;
+  --animate-pop-out: pop-out 160ms ease-in forwards;
+  --animate-sheet-up: sheet-up 300ms var(--ease-out-soft) backwards;
+  --animate-sheet-down: sheet-down 200ms ease-in forwards;
+  --animate-expand: expand 280ms var(--ease-out-soft);
+  --animate-collapse: collapse 220ms ease-in forwards;
+  --animate-rise-in: rise-in 260ms var(--ease-out-soft) backwards;
+  --animate-typing-dot: typing-dot 1.2s ease-in-out infinite;
+  --animate-caret: caret 1s steps(1) infinite;
+  --animate-mic-ring: mic-ring 1.4s ease-out infinite;
+  --animate-voice-bar: voice-bar 0.9s ease-in-out infinite;
+
+  @keyframes page-in {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  @keyframes fade-out {
+    to { opacity: 0; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  }
+  @keyframes pop-out {
+    to { opacity: 0; transform: translateY(6px) scale(0.98); }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+  }
+  @keyframes sheet-down {
+    to { transform: translateY(100%); }
+  }
+  /* Height 0 → natural height via the grid-rows trick (see Collapse in components/ui/Reveal.tsx). */
+  @keyframes expand {
+    from { grid-template-rows: 0fr; opacity: 0; }
+    to { grid-template-rows: 1fr; opacity: 1; }
+  }
+  @keyframes collapse {
+    from { grid-template-rows: 1fr; opacity: 1; }
+    to { grid-template-rows: 0fr; opacity: 0; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(10px); }
+  }
+  @keyframes typing-dot {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+  @keyframes caret {
+    50% { opacity: 0; }
+  }
+  @keyframes mic-ring {
+    from { transform: scale(1); opacity: 0.55; }
+    to { transform: scale(1.9); opacity: 0; }
+  }
+  @keyframes voice-bar {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+  }
+}
+
+/* People who ask their OS for less motion get instant changes. Durations become ~0 (not "none") so
+   `animationend` still fires and components that wait for it (Modal close, Collapse) keep working. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}

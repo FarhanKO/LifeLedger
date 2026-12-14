@@ -8,7 +8,7 @@ import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
-import { useViewState } from "@/components/ui/Reveal";
+import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
 import { BudgetSide } from "./BudgetSide";
 import type { Budget, Line, Preview, WalletOption } from "./types";
 
@@ -18,7 +18,9 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
   const [error, setError] = useState("");
   // Which priority groups are open. Detailed view opens all of them; Simple view starts with all closed.
   const [openGroups, setOpenGroups] = useViewState((mode) => new Set<number>(mode === "detailed" ? b.groups.map((g) => g.no) : []));
+  const [groupsRef, captureGroups] = useHeightTransition<HTMLDivElement>(openGroups); // opening a group slides the list longer
   function toggleGroup(no: number) {
+    captureGroups();
     const next = new Set(openGroups);
     if (next.has(no)) next.delete(no); else next.add(no);
     setOpenGroups(next);
@@ -54,7 +56,7 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
               <TemplatePicker month={b.month} current={b.template} templates={templates} />
             </div>
           </div>
-          <div className="mt-2">
+          <div ref={groupsRef} className="mt-2">
             {b.groups.map((g) => {
               const open = openGroups.has(g.no);
               const planned = g.lines.reduce((sum, l) => sum + l.planned, 0);

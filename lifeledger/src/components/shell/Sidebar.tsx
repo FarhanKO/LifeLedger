@@ -1,6 +1,6 @@
 "use client";
 // Left navigation (desktop) and bottom tab bar (below 1024px), as in the Figma Sidebar component.
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertBell } from "@/components/alerts/AlertBell";
@@ -86,9 +86,22 @@ function NavLink({ href, label, icon, active }: { href: string; label: string; i
       className={cx("flex h-11 items-center gap-3.5 rounded-[12px] px-3.5 text-[15px] transition-colors", active ? "bg-active font-medium text-primary" : "text-nav hover:bg-white/60")}
     >
       <Icon name={icon} size={21} />
-      {label}
+      <span className="flex-1">{label}</span>
+      <Pending />
     </Link>
   );
+}
+
+/** Bottom-tab icon that turns into a spinner while its page loads. */
+function TabIcon({ icon }: { icon: string }) {
+  const { pending } = useLinkStatus();
+  return <Icon name={pending ? "loader" : icon} size={19} className={pending ? "animate-spin" : undefined} />;
+}
+
+/** A small spinner inside a link while the page it opens is loading (shows the click was heard). */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <Icon name="loader" size={15} className="animate-spin text-secondary" /> : null;
 }
 
 export function Sidebar({ user }: { user: { name: string; lifeStage: string | null; role: string } }) {
@@ -97,6 +110,8 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
   const groups = ROLE_GROUPS[user.role] ?? GROUPS;
   const tabs = ROLE_GROUPS[user.role]?.[0].items ?? MOBILE_TABS;
   const [drawer, setDrawer] = useState(false);
+  const [closing, setClosing] = useState(false); // the "More" sheet slides down before it is removed
+  const closeDrawer = () => setClosing(true);
   const subtitle = user.role === "COUNSELLOR" ? "Financial counsellor" : user.role === "ADMIN" ? "Administrator" : (user.lifeStage ?? "Finish your assessment");
 
   async function logout() {
@@ -153,8 +168,8 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           return (
             <Link key={tab.href} href={tab.href} className={cx("flex flex-col items-center gap-1 py-2.5 text-[11px]", active ? "font-semibold text-primary" : "text-secondary")}>
-              <span className={cx("grid h-7 w-12 place-items-center rounded-full", active && "bg-active")}>
-                <Icon name={tab.icon} size={19} />
+              <span className={cx("grid h-7 w-12 place-items-center rounded-full transition-colors duration-200", active && "bg-active")}>
+                <TabIcon icon={tab.icon} />
               </span>
               {tab.label}
             </Link>
@@ -168,14 +183,18 @@ export function Sidebar({ user }: { user: { name: string; lifeStage: string | nu
         )}
       </nav>
       {drawer && (
-        <div className="fixed inset-0 z-40 bg-ink/40 lg:hidden" onClick={() => setDrawer(false)}>
-          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[28px] bg-card p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+        <div className={cx("fixed inset-0 z-40 bg-ink/40 lg:hidden", closing ? "animate-fade-out" : "animate-fade-in")} onClick={closeDrawer}>
+          <div
+            className={cx("absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[28px] bg-card p-5 pb-8", closing ? "animate-sheet-down" : "animate-sheet-up")}
+            onClick={(e) => e.stopPropagation()}
+            onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) { setDrawer(false); setClosing(false); } }}
+          >
             {groups.map((group) => (
               <div key={group.title} className="pb-2">
                 <p className="caption px-1 pb-2 pt-2">{group.title}</p>
                 <div className="grid grid-cols-2 gap-2">
                   {group.items.map((item) => (
-                    <Link key={item.href} href={item.href} onClick={() => setDrawer(false)} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", isActive(pathname, item.href, group.items) ? "bg-active font-medium" : "bg-white text-nav")}>
+                    <Link key={item.href} href={item.href} onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", isActive(pathname, item.href, group.items) ? "bg-active font-medium" : "bg-white text-nav")}>
                       <Icon name={item.icon} size={18} />{item.label}
                     </Link>
                   ))}

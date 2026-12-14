@@ -22,6 +22,14 @@ export const STARTERS = [
 // ── Guardrails (plain keyword rules, checked before any model call) ──
 
 const MONEY_WORDS = /(money|taka|tk|৳|spend|spent|save|saving|budget|income|salary|bill|debt|loan|emi|interest|goal|fund|emergency|invest|tax|rebate|dps|fdr|sanchay|bkash|nagad|wallet|expense|afford|cash|rent|bonus|remit|lend|borrow|owe|iou|dhar|score|resilien|plan|month|week|payday|price|cost)/i;
+// The same idea in Bangla (typed or spoken through voice input). Not "কর" (tax): it is also the everyday verb "করা".
+// Bangla letters like য় and ড় have two Unicode spellings, so words and questions are both compared in NFC form.
+const BN = (words: string[]) => new RegExp(words.map((w) => w.normalize("NFC")).join("|"));
+const BN_MONEY_WORDS = BN([
+  "টাকা", "খরচ", "সঞ্চয়", "জমা", "সেভ", "বাজেট", "আয়", "ইনকাম", "বেতন", "স্যালারি", "বিল", "ঋণ", "লোন", "কিস্তি", "সুদ",
+  "লক্ষ্য", "গোল", "ফান্ড", "জরুরি", "বিনিয়োগ", "ইনভেস্ট", "ট্যাক্স", "বিকাশ", "নগদ", "ওয়ালেট", "ভাড়া", "বোনাস",
+  "রেমিট", "ধার", "দেনা", "পাওনা", "মাস", "সপ্তাহ", "দাম", "হিসাব", "স্কোর", "পরিকল্পনা", "প্ল্যান",
+]);
 const PICK_WORDS = /(which|what|best|top|recommend|should i buy|suggest).{0,30}(stock|share|crypto|bitcoin|coin|mutual fund|company|ipo)|(buy|sell).{0,20}(stock|share|crypto|bitcoin)/i;
 const HANDOFF: { pattern: RegExp; specialization: string }[] = [
   { pattern: /(reschedul|default|can'?t pay|cannot pay|bankrupt|loan shark|recovery agent|restructur)/i, specialization: "Debt & rescheduling" },
@@ -31,7 +39,8 @@ const HANDOFF: { pattern: RegExp; specialization: string }[] = [
 
 export type Guard = { kind: "OFF_TOPIC" | "NO_PICKS"; text: string; handoff?: string } | { kind: "HANDOFF"; specialization: string } | null;
 
-export function guard(question: string): Guard {
+export function guard(raw: string): Guard {
+  const question = raw.normalize("NFC");
   if (PICK_WORDS.test(question)) {
     return {
       kind: "NO_PICKS",
@@ -39,7 +48,7 @@ export function guard(question: string): Guard {
       handoff: "Tax & investment",
     };
   }
-  if (!MONEY_WORDS.test(question)) {
+  if (!MONEY_WORDS.test(question) && !BN_MONEY_WORDS.test(question)) {
     return { kind: "OFF_TOPIC", text: "I can only help with your money in LifeLedger — spending, bills, budget, savings, debts, goals and taxes. Try one of the suggested questions." };
   }
   const h = HANDOFF.find((x) => x.pattern.test(question));
@@ -59,18 +68,21 @@ function systemPrompt(s: Snapshot) {
 }
 
 /** Offline answer built only from snapshot sentences (used when AI_MODE is not live, or Gemini fails). */
-function mockAnswer(q: string, s: Snapshot): string {
-  const has = (re: RegExp) => re.test(q);
-  if (has(/safe|spend.*(week|today|now)|afford.*(spend|buy)/i)) return `${s.safeToSpend} This month so far: income ${s.month.income}, spent ${s.month.spent}.`;
-  if (has(/emergency|fund|runway|resilien/i)) return s.emergencyFund ? `Your emergency fund: ${s.emergencyFund}. Your Resilience Score is ${s.resilience}.` : "Finish your financial assessment and I can tell you about your emergency fund.";
-  if (has(/debt|loan|emi|interest|owe|iou|lend/i)) {
+function mockAnswer(raw: string, s: Snapshot): string {
+  // Bangla questions (typed or spoken) map to the same topics: each English keyword group has a Bangla twin.
+  const q = raw.normalize("NFC");
+  const bn = (words: string[]) => BN(words).test(q);
+  const has = (re: RegExp, bnWords: string[] = []) => re.test(q) || (bnWords.length > 0 && bn(bnWords));
+  if (has(/safe|spend.*(week|today|now)|afford.*(spend|buy)/i, ["খরচ করতে পারি", "কত খরচ করা যাবে"])) return `${s.safeToSpend} This month so far: income ${s.month.income}, spent ${s.month.spent}.`;
+  if (has(/emergency|fund|runway|resilien/i, ["জরুরি", "ফান্ড"])) return s.emergencyFund ? `Your emergency fund: ${s.emergencyFund}. Your Resilience Score is ${s.resilience}.` : "Finish your financial assessment and I can tell you about your emergency fund.";
+  if (has(/debt|loan|emi|interest|owe|iou|lend/i, ["ঋণ", "লোন", "কিস্তি", "সুদ", "ধার", "দেনা", "পাওনা"])) {
     const d = s.debts.length ? s.debts.join("; ") : "no formal debts";
     return `You have ${d}. Debt-to-income: ${s.debtToIncome}. ${s.iou}. Paying the highest-interest debt first (Avalanche) saves the most interest — the Debt Manager shows exactly how much.`;
   }
-  if (has(/goal|afford|save for|laptop|hajj|wedding/i)) return s.goals.length ? `Your goals: ${s.goals.join("; ")}.` : "You have no savings goals yet — add one on the Goals page.";
-  if (has(/where|went|most|category|spent/i)) return `This month you spent ${s.month.spent} of ${s.month.income} income. Biggest categories: ${s.month.topSpending.join(", ")}.`;
-  if (has(/bill|due|payday/i)) return s.billsNext14Days.length ? `Bills in the next 14 days: ${s.billsNext14Days.join("; ")}.` : "No bills are due in the next 14 days.";
-  if (has(/health|doing|overall|score/i)) return `Your health indicators: ${s.health.join("; ")}.`;
+  if (has(/goal|afford|save for|laptop|hajj|wedding/i, ["লক্ষ্য", "গোল", "ল্যাপটপ", "বিয়ে", "হজ"])) return s.goals.length ? `Your goals: ${s.goals.join("; ")}.` : "You have no savings goals yet — add one on the Goals page.";
+  if (has(/where|went|most|category|spent/i, ["কোথায়", "খরচ"])) return `This month you spent ${s.month.spent} of ${s.month.income} income. Biggest categories: ${s.month.topSpending.join(", ")}.`;
+  if (has(/bill|due|payday/i, ["বিল"])) return s.billsNext14Days.length ? `Bills in the next 14 days: ${s.billsNext14Days.join("; ")}.` : "No bills are due in the next 14 days.";
+  if (has(/health|doing|overall|score/i, ["স্কোর", "অবস্থা"])) return `Your health indicators: ${s.health.join("; ")}.`;
   return `Here's your month so far: income ${s.month.income}, spent ${s.month.spent}, surplus ${s.month.surplus}. ${s.safeToSpend}`;
 }
 
