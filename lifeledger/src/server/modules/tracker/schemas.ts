@@ -79,6 +79,22 @@ export const importCsvSchema = z.object({
   importAnyway: z.array(z.number().int().positive()).max(1000).default([]),
 });
 
+export const duplicatesQuerySchema = z.object({
+  from: ymd.optional(), // scan window; default: the last 60 days
+  to: ymd.optional(),
+  transactionId: z.string().optional(), // only pairs that include this entry (checked right after saving it)
+});
+
+export const resolveDuplicateSchema = z
+  .object({
+    aId: z.string().min(1),
+    bId: z.string().min(1),
+    action: z.enum(["keep", "delete", "merge"]), // keep both · delete one · merge into one
+    deleteId: z.string().optional(), // which one to delete
+  })
+  .refine((v) => v.aId !== v.bId, { message: "Pick two different entries", path: ["bId"] })
+  .refine((v) => v.action !== "delete" || v.deleteId === v.aId || v.deleteId === v.bId, { message: "Delete one of the two entries", path: ["deleteId"] });
+
 export const monthQuerySchema = z.object({
   month: monthString.optional(),
 });
@@ -93,3 +109,4 @@ export type CreateTransactionInput = z.infer<typeof createTransactionSchema>;
 export type UpdateTransactionInput = z.infer<typeof updateTransactionSchema>;
 export type ListTransactionsQuery = z.infer<typeof listTransactionsSchema>;
 export type ImportCsvInput = z.infer<typeof importCsvSchema>;
+export type ResolveDuplicateInput = z.infer<typeof resolveDuplicateSchema>;

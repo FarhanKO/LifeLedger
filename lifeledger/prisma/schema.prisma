@@ -29,15 +29,16 @@ model User {
   lifeStage    String? // set by onboarding, e.g. "Freelancer · Irregular income"
   createdAt    DateTime @default(now())
 
-  wallets        Wallet[]
-  transactions   Transaction[]
-  categoryRules  CategoryRule[]
-  recurringRules RecurringRule[]
-  importBatches  ImportBatch[]
-  bills          Bill[]
-  bigEvents      BigEvent[]
-  calendarLink   CalendarLink?
-  calendarEvents CalendarEvent[]
+  wallets          Wallet[]
+  transactions     Transaction[]
+  categoryRules    CategoryRule[]
+  recurringRules   RecurringRule[]
+  importBatches    ImportBatch[]
+  duplicateReviews DuplicateReview[]
+  bills            Bill[]
+  bigEvents        BigEvent[]
+  calendarLink     CalendarLink?
+  calendarEvents   CalendarEvent[]
 
   assessments   AssessmentSnapshot[]
   budgets       Budget[]
@@ -173,37 +174,37 @@ model Category {
 }
 
 model Transaction {
-  id              String       @id @default(cuid())
+  id              String            @id @default(cuid())
   userId          String
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   walletId        String
-  wallet          Wallet       @relation(fields: [walletId], references: [id])
+  wallet          Wallet            @relation(fields: [walletId], references: [id])
   type            TxType
   amount          BigInt // paisa, always positive; type says in or out
   occurredAt      DateTime
   description     String
   note            String?
   categoryId      String
-  category        Category     @relation(fields: [categoryId], references: [id])
+  category        Category          @relation(fields: [categoryId], references: [id])
   bucket          Bucket?
   method          PayMethod
-  source          TxSource     @default(MANUAL)
-  autoCategorized Boolean      @default(false)
-  recurring       Boolean      @default(false)
+  source          TxSource          @default(MANUAL)
+  autoCategorized Boolean           @default(false)
+  recurring       Boolean           @default(false)
   // The bank/bKash/Nagad statement line this entry is tied to: "ref:<reference or TrxID>", or date|type|amount|text#n
   // when the statement has no reference. Set on import and when an entry the user typed in is matched to a line.
   statementRef    String?
   importBatchId   String?
-  importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+  importBatch     ImportBatch?      @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   billPayment     BillPayment?
   debtPayment     DebtPayment?
   iouPayment      IouPayment?
   goalContrib     GoalContribution?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
-  @@index([userId, occurredAt])
   @@unique([walletId, statementRef]) // one statement line → at most one entry per wallet
+  @@index([userId, occurredAt])
 }
 
 // Learned categorisation rule: merchant keyword -> category.
@@ -254,6 +255,17 @@ model ImportBatch {
   createdAt  DateTime @default(now())
 
   transactions Transaction[]
+}
+
+// "Keep both": two entries the user confirmed are separate payments, so the duplicate review stops asking.
+model DuplicateReview {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pairKey   String // the two transaction ids, sorted and joined with "+"
+  createdAt DateTime @default(now())
+
+  @@unique([userId, pairKey])
 }
 
 // ───────────── Member 1 · Farhan · Module 2: Recurring Bills & Payment Calendar + Big-Event Countdown ─────────────
@@ -483,15 +495,15 @@ model ResilienceSnapshot {
 
 // Up to three saved scenarios per user (A · B · C) so they can be compared side by side.
 model ShockScenario {
-  id           String         @id @default(cuid())
-  userId       String
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name         String // "Scenario A · combined"
-  title        String
-  shocks       Json // [{ type: JOB_LOSS | INCOME_CUT | MEDICAL | REPAIR | DEPENDENT, ... }]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  recoveries   RecoveryPlan[]
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String // "Scenario A · combined"
+  title      String
+  shocks     Json // [{ type: JOB_LOSS | INCOME_CUT | MEDICAL | REPAIR | DEPENDENT, ... }]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  recoveries RecoveryPlan[]
 }
 
 // Recovery Mode: a temporary emergency budget + weekly checklist, tracked until savings are back
@@ -1101,18 +1113,18 @@ model Household {
 }
 
 model HouseholdMember {
-  id          String          @id @default(cuid())
+  id          String         @id @default(cuid())
   householdId String
-  household   Household       @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
   userId      String?
-  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user        User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   email       String
   name        String
   role        String // OWNER · CONTRIBUTOR · VIEWER
   status      String // INVITED · ACTIVE · DECLINED
   tabWalletId String? // the member's "Household tab" wallet in their tracker
-  visible     String[]        @default([]) // personal items shared with the household: income · budget · goals · emergencyFund · debts
-  invitedAt   DateTime        @default(now())
+  visible     String[]       @default([]) // personal items shared with the household: income · budget · goals · emergencyFund · debts
+  invitedAt   DateTime       @default(now())
   joinedAt    DateTime?
   shares      ExpenseShare[]
 
@@ -1136,11 +1148,11 @@ model SharedExpense {
 }
 
 model ExpenseShare {
-  id          String          @id @default(cuid())
-  expenseId   String
-  expense     SharedExpense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-  memberId    String
-  member      HouseholdMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  id            String          @id @default(cuid())
+  expenseId     String
+  expense       SharedExpense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  memberId      String
+  member        HouseholdMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
   percentX100   Int // 33.33% → 3333
   amount        BigInt
   transactionId String? // the share as an expense in that member's tracker

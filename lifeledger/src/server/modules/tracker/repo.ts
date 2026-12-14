@@ -59,19 +59,31 @@ export async function findStatementRefs(walletId: string, keys: string[]): Promi
   return new Set(rows.map((r) => r.statementRef ?? ""));
 }
 
-/** The user's entries in a time window with one of the statement's amounts, and whether a bill/debt/IOU/goal payment uses them. */
-export const findEntriesBetween = (userId: string, from: Date, to: Date, amounts: bigint[]) =>
+/** What a duplicate check needs about an entry: the usual relations plus whether a debt/IOU/goal payment uses it. */
+const entryLinks = {
+  ...txInclude,
+  debtPayment: { select: { id: true } },
+  iouPayment: { select: { id: true } },
+  goalContrib: { select: { id: true } },
+} satisfies Prisma.TransactionInclude;
+export type EntryWithLinks = Prisma.TransactionGetPayload<{ include: typeof entryLinks }>;
+
+/** The user's entries in a time window (optionally only with these amounts), oldest first. Household tabs are left out. */
+export const findEntriesBetween = (userId: string, from: Date, to: Date, amounts?: bigint[]) =>
   prisma.transaction.findMany({
-    where: { userId, occurredAt: { gte: from, lt: to }, amount: { in: amounts }, wallet: { type: { not: "HOUSEHOLD" } } },
-    include: {
-      category: { select: { name: true } },
-      billPayment: { select: { id: true } },
-      debtPayment: { select: { id: true } },
-      iouPayment: { select: { id: true } },
-      goalContrib: { select: { id: true } },
-    },
+    where: { userId, occurredAt: { gte: from, lt: to }, ...(amounts && { amount: { in: amounts } }), wallet: { type: { not: "HOUSEHOLD" } } },
+    include: entryLinks,
     orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
   });
+
+export const findEntriesByIds = (userId: string, ids: string[]) =>
+  prisma.transaction.findMany({ where: { userId, id: { in: ids } }, include: entryLinks });
+
+/** Pairs the user marked "keep both". */
+export async function findKeptPairs(userId: string): Promise<Set<string>> {
+  const rows = await prisma.duplicateReview.findMany({ where: { userId }, select: { pairKey: true } });
+  return new Set(rows.map((r) => r.pairKey));
+}
 
 /** Transfers into or out of one wallet in a time window. */
 export const findTransfersBetween = (userId: string, walletId: string, from: Date, to: Date) =>

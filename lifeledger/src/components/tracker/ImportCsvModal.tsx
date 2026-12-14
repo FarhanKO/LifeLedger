@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip, type Tone } from "@/components/ui/primitives";
-import type { Wallet } from "./types";
+import type { DuplicatePair, Wallet } from "./types";
 
 type Status = "NEW" | "DUPLICATE" | "MATCH" | "TRANSFER";
 type Line = {
@@ -17,6 +17,7 @@ type Line = {
   category: string;
   status: Status;
   reason: string | null;
+  confidence: number | null; // % sure, for "Already recorded" and "Own transfer" lines
   match: { dateLabel: string; description: string; amountText: string; walletName: string; movesHere: boolean; origin: string } | null;
   transfer: { from: string; to: string; replaces: string | null } | null;
 };
@@ -29,6 +30,7 @@ type ImportResult = {
   imported?: number; // only after the real import
   linked?: number;
   transfers?: number;
+  review?: { count: number; pairs: DuplicatePair[] }; // duplicates still left in the statement's dates
 };
 
 const STATUS: Record<Status, { label: string; tone: Tone }> = {
@@ -98,7 +100,12 @@ function detail(l: Line): string {
   return l.reason ?? "";
 }
 
-export function ImportCsvModal({ wallets, onClose, onImported }: { wallets: Wallet[]; onClose: () => void; onImported: () => void }) {
+export function ImportCsvModal({ wallets, onClose, onImported, onReview }: {
+  wallets: Wallet[];
+  onClose: () => void;
+  onImported: () => void;
+  onReview: (pairs: DuplicatePair[], intro: string) => void; // opens the duplicate review after the import
+}) {
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("statement.csv");
   const [walletId, setWalletId] = useState(wallets.find((w) => w.type === "BANK")?.id ?? wallets[0]?.id ?? "");
@@ -130,7 +137,10 @@ export function ImportCsvModal({ wallets, onClose, onImported }: { wallets: Wall
     try {
       const res = await api<ImportResult>("/api/transactions/import", { body: { walletId, fileName, csv, mapping, dryRun, importAnyway: anyway } });
       setResult(res);
-      if (!dryRun) onImported();
+      if (!dryRun) {
+        onImported();
+        if (res.review?.count) onReview(res.review.pairs, `Statement imported: ${res.imported} new, ${res.linked} tied to your entries, ${res.transfers} transfers.`);
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -218,7 +228,7 @@ export function ImportCsvModal({ wallets, onClose, onImported }: { wallets: Wall
                     <span className="num shrink-0 font-semibold">{l.amountText}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-secondary sm:pl-[60px]">
-                    <Chip tone={STATUS[l.status].tone}>{STATUS[l.status].label}</Chip>
+                    <Chip tone={STATUS[l.status].tone}>{STATUS[l.status].label}{l.confidence !== null && ` · ${l.confidence}%`}</Chip>
                     <span className="min-w-0 flex-1">{detail(l)}</span>
                     {preview && (l.status === "MATCH" || l.status === "TRANSFER") && (
                       <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-primary">

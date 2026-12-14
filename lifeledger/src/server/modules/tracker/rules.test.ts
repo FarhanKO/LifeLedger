@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { formatBDT, toPaisa } from "@/server/core/money";
 import {
-  balanceEffect, firstRunOn, keyWords, mapCsv, merchantKey, monthSplit, namedWallet, nextRuleStatus, parseCsv, planStatement,
-  sharedWord, statementKeys, suggestCategory, type LedgerEntry, type StatementLine,
+  balanceEffect, findDuplicatePairs, firstRunOn, keyWords, mapCsv, matchConfidence, merchantKey, mergeOrder, monthSplit, namedWallet,
+  nextRuleStatus, pairKey, parseCsv, planStatement, sharedWord, statementKeys, suggestCategory, type LedgerEntry, type StatementLine,
 } from "./rules";
 
 describe("money", () => {
@@ -134,7 +134,7 @@ describe("CSV import: duplicate detection", () => {
   it("matches an entry the user typed in, even when the bank posts it a day later", () => {
     const upwork = entry(DBBL, "2026-11-08", "Upwork payout", 24600);
     const l = line("2026-11-09", "BEFTN CREDIT UPWORK GLOBAL", 24600);
-    expect(plan(DBBL, [l], [upwork]).get(l.line)).toMatchObject({ status: "MATCH", entry: { id: upwork.id }, reason: 'Same amount, 1 day apart, both say "upwork"' });
+    expect(plan(DBBL, [l], [upwork]).get(l.line)).toMatchObject({ status: "MATCH", entry: { id: upwork.id }, reason: 'Same amount, 1 day apart, both say "upwork"', confidence: 95 });
   });
 
   it("matches by category when the descriptions differ (\"Groceries\" typed, \"CHALDAL\" on the statement)", () => {
@@ -185,6 +185,13 @@ describe("CSV import: duplicate detection", () => {
     expect(plan(BKASH, [l], [{ ...bankSide, locked: true }]).get(l.line)).toMatchObject({ status: "TRANSFER", mirror: null });
   });
 
+  it("confidence %: shared word beats category beats the amount alone; other wallets and far dates count less", () => {
+    expect(matchConfidence({ gap: 0, word: true, sameCategory: true, sameWallet: true })).toBe(99);
+    expect(matchConfidence({ gap: 1, word: false, sameCategory: true, sameWallet: true })).toBe(80);
+    expect(matchConfidence({ gap: 0, word: false, sameCategory: false, sameWallet: true })).toBe(65);
+    expect(matchConfidence({ gap: 3, word: true, sameCategory: false, sameWallet: false })).toBe(75);
+  });
+
   it("a transfer already recorded in the app matches the line on the other statement", () => {
     const recorded = entry(BKASH, "2026-11-03", "Transfer DBBL Bank → bKash", 3000, { kind: "transfer", locked: true });
     const l = line("2026-11-03", "Add Money · From DBBL Bank", 3000);
@@ -202,5 +209,44 @@ describe("recurring entries", () => {
   it("clamps day 31 to the end of shorter months", () => {
     expect(firstRunOn(d(2026, 11, 9), 31)).toEqual(d(2026, 11, 30));
     expect(firstRunOn(d(2027, 1, 31), 31)).toEqual(d(2027, 2, 28));
+  });
+});
+
+describe("duplicate review", () => {
+  let n = 0;
+  const entry = (walletId: string, day: string, description: string, taka: number, more: Partial<LedgerEntry> = {}): LedgerEntry => ({
+    id: `d${++n}`, kind: "entry", walletId, day, description, type: taka < 0 ? "EXPENSE" : "INCOME", amount: toPaisa(Math.abs(taka)),
+    categoryName: "Other", tied: false, locked: false, ...more,
+  });
+
+  it("finds Save pressed twice, with how sure and why", () => {
+    const a = entry("cash", "2026-11-09", "Shwapno", -1420, { categoryName: "Groceries" });
+    const b = entry("cash", "2026-11-09", "Shwapno Gulshan", -1420, { categoryName: "Groceries" });
+    const other = entry("cash", "2026-11-09", "Aarong", -2850);
+    expect(findDuplicatePairs([a, b, other], new Set())).toEqual([
+      { a, b, confidence: 99, reason: 'Same amount, same day, both say "shwapno"' },
+    ]);
+  });
+
+  it("skips pairs the user kept, and two entries each confirmed by a statement", () => {
+    const a = entry("bkash", "2026-11-09", "Pathao", -186);
+    const b = entry("bkash", "2026-11-09", "Pathao", -186);
+    expect(findDuplicatePairs([a, b], new Set([pairKey(b.id, a.id)]))).toEqual([]);
+    expect(findDuplicatePairs([{ ...a, tied: true }, { ...b, tied: true }], new Set())).toEqual([]);
+  });
+
+  it("puts each entry in one pair only: three equal fares make one pair", () => {
+    const fares = [1, 2, 3].map(() => entry("bkash", "2026-11-09", "Pathao", -186));
+    expect(findDuplicatePairs(fares, new Set())).toHaveLength(1);
+  });
+
+  it("merging keeps the bill payment, else the one on a statement; two payments can't merge", () => {
+    const typed = entry("bkash", "2026-11-05", "Link3", -1200);
+    const bill = entry("bkash", "2026-11-05", "Link3 Internet", -1200, { locked: true });
+    const onStatement = entry("bkash", "2026-11-05", "Pay Bill · Link3", -1200, { tied: true });
+    expect(mergeOrder(typed, bill)).toEqual({ keep: bill, drop: typed });
+    expect(mergeOrder(typed, onStatement)).toEqual({ keep: onStatement, drop: typed });
+    expect(mergeOrder(typed, { ...typed, id: "x" })?.keep).toBe(typed);
+    expect(mergeOrder(bill, { ...bill, id: "y" })).toBeNull();
   });
 });

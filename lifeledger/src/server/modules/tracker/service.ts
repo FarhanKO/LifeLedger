@@ -8,9 +8,12 @@ import { prisma, type Db } from "@/server/infra/db";
 import { emit } from "@/server/infra/events";
 import * as repo from "./repo";
 import type { TxWithRelations } from "./repo";
-import { balanceEffect, defaultMethod, firstRunOn, mapCsv, MATCH_DAYS, merchantKey, monthSplit, nextRuleStatus, planStatement, statementKeys, suggestCategory } from "./rules";
+import {
+  balanceEffect, defaultMethod, findDuplicatePairs, firstRunOn, mapCsv, MATCH_DAYS, merchantKey, mergeOrder, monthSplit, nextRuleStatus, pairKey,
+  planStatement, statementKeys, suggestCategory,
+} from "./rules";
 import type { LedgerEntry, LinePlan } from "./rules";
-import type { CreateTransactionInput, ImportCsvInput, ListTransactionsQuery, UpdateTransactionInput } from "./schemas";
+import type { CreateTransactionInput, ImportCsvInput, ListTransactionsQuery, ResolveDuplicateInput, UpdateTransactionInput } from "./schemas";
 
 export const BUCKET_LABEL: Record<Bucket, string> = {
   ESSENTIALS: "Essentials",
@@ -324,6 +327,15 @@ export async function deleteTransaction(userId: string, id: string) {
 
 // ── CSV import ──
 
+/** An entry as the duplicate rules see it. */
+function toLedgerEntry(tx: repo.EntryWithLinks): LedgerEntry {
+  return {
+    id: tx.id, kind: "entry", walletId: tx.walletId, day: ymd(dhakaDay(tx.occurredAt)), type: tx.type, amount: tx.amount,
+    description: tx.description, categoryName: tx.category.name, tied: tx.statementRef !== null,
+    locked: Boolean(tx.billPayment || tx.debtPayment || tx.iouPayment || tx.goalContrib),
+  };
+}
+
 /** Where an entry the statement matched came from, in words for the preview. */
 const ORIGIN: Record<TxSource, string> = { MANUAL: "added by you", BILL: "bill payment", RECURRING: "recurring entry", IMPORT: "imported earlier" };
 
@@ -361,11 +373,7 @@ export async function importCsv(userId: string, input: ImportCsvInput) {
     repo.findWallets(userId),
   ]);
   const entries: LedgerEntry[] = [
-    ...txs.map((tx) => ({
-      id: tx.id, kind: "entry" as const, walletId: tx.walletId, day: ymd(dhakaDay(tx.occurredAt)), type: tx.type, amount: tx.amount,
-      description: tx.description, categoryName: tx.category.name, tied: tx.statementRef !== null,
-      locked: Boolean(tx.billPayment || tx.debtPayment || tx.iouPayment || tx.goalContrib),
-    })),
+    ...txs.map(toLedgerEntry),
     // A transfer seen from this wallet: money in if it arrived here, money out if it left.
     ...transfers.map((t) => ({
       id: t.id, kind: "transfer" as const, walletId: wallet.id, day: ymd(dhakaDay(t.occurredAt)),
@@ -401,6 +409,7 @@ export async function importCsv(userId: string, input: ImportCsvInput) {
     lines: planned.slice(0, 300).map(({ plan, ...p }) => ({
       line: p.line, date: p.day, dateLabel: fmtDay(parseYmd(p.day)), description: p.description, type: p.type,
       amountText: signed(p.type, p.amount), category: p.categoryName, status: plan.status, reason: "reason" in plan ? plan.reason : null,
+      confidence: "confidence" in plan ? plan.confidence : null, // % sure it is already recorded / a transfer
       match: plan.status === "MATCH" ? {
         dateLabel: fmtDay(parseYmd(plan.entry.day)), description: plan.entry.description, amountText: signed(plan.entry.type, plan.entry.amount),
         walletName: walletName(plan.entry.walletId), movesHere: plan.entry.walletId !== wallet.id,
@@ -466,10 +475,93 @@ export async function importCsv(userId: string, input: ImportCsvInput) {
     }
     return { batch, w: await db.wallet.findUniqueOrThrow({ where: { id: wallet.id } }) };
   });
+  // Last check: anything in the statement's dates that still looks recorded twice opens the duplicate review.
+  const review = await findDuplicates(userId, { from: days[0], to: days[days.length - 1] });
   return {
     dryRun: false, batchId: result.batch.id, imported: toCreate.length, linked: result.batch.matched, transfers: result.batch.transfers,
-    wallet: toWalletDto(result.w), ...summary,
+    wallet: toWalletDto(result.w), review, ...summary,
   };
+}
+
+// ── Duplicate review ──
+
+/**
+ * Entries that look like the same payment recorded twice, with how sure we are and why. Scans a date window
+ * (default: the last 60 days) or, with transactionId, only the pairs of one entry (checked right after saving it).
+ */
+export async function findDuplicates(userId: string, opts: { from?: string; to?: string; transactionId?: string } = {}) {
+  let from: Date, to: Date;
+  if (opts.transactionId) {
+    const tx = await repo.findTransaction(userId, opts.transactionId);
+    if (!tx) throw notFound("Transaction");
+    from = to = dhakaDay(tx.occurredAt);
+  } else {
+    to = opts.to ? parseYmd(opts.to) : today();
+    from = opts.from ? parseYmd(opts.from) : addDays(to, -60);
+  }
+  // A twin can be up to MATCH_DAYS outside the window, so look that far beyond it.
+  const [txs, kept] = await Promise.all([
+    repo.findEntriesBetween(userId, dhakaStart(addDays(from, -MATCH_DAYS)), dhakaStart(addDays(to, MATCH_DAYS + 1))),
+    repo.findKeptPairs(userId),
+  ]);
+  const byId = new Map(txs.map((t) => [t.id, t]));
+  const pairs = findDuplicatePairs(txs.map(toLedgerEntry), kept)
+    .filter((p) => !opts.transactionId || p.a.id === opts.transactionId || p.b.id === opts.transactionId);
+  return {
+    count: pairs.length,
+    pairs: pairs.map((p) => ({
+      key: pairKey(p.a.id, p.b.id),
+      confidence: p.confidence,
+      reason: p.reason,
+      canMerge: mergeOrder(p.a, p.b) !== null,
+      a: toTransactionDto(byId.get(p.a.id)!),
+      b: toTransactionDto(byId.get(p.b.id)!),
+    })),
+  };
+}
+
+/** The user's answer to one pair: keep both (never ask again), delete one, or merge them into one. */
+export async function resolveDuplicate(userId: string, input: ResolveDuplicateInput) {
+  const found = await repo.findEntriesByIds(userId, [input.aId, input.bId]);
+  if (found.length < 2) throw notFound("Transaction");
+  const key = pairKey(input.aId, input.bId);
+
+  if (input.action === "keep") {
+    await prisma.duplicateReview.upsert({ where: { userId_pairKey: { userId, pairKey: key } }, create: { userId, pairKey: key }, update: {} });
+    return { action: "keep", pairKey: key };
+  }
+  if (input.action === "delete") return { action: "delete", ...(await deleteTransaction(userId, input.deleteId!)) };
+
+  // Merge: keep one entry, fold in what only the other had (note, a real category, its statement line), delete the other.
+  const [a, b] = [input.aId, input.bId].map((id) => found.find((t) => t.id === id)!);
+  const order = mergeOrder(toLedgerEntry(a), toLedgerEntry(b));
+  if (!order) throw new ApiError(409, "Both entries are bill, debt or goal payments — delete one instead");
+  const keep = order.keep.id === a.id ? a : b;
+  const drop = order.keep.id === a.id ? b : a;
+  const betterCategory = ["Other", "Other income"].includes(keep.category.name) && !["Other", "Other income"].includes(drop.category.name);
+  // The statement shows where the money really went, so the kept entry moves to the dropped one's wallet with its line.
+  const takesLine = drop.statementRef !== null && keep.statementRef === null;
+  const moves = takesLine && drop.walletId !== keep.walletId;
+
+  await prisma.$transaction(async (db) => {
+    await db.wallet.update({ where: { id: drop.walletId }, data: { balance: { increment: -balanceEffect(drop.type, drop.amount) } } });
+    await db.transaction.delete({ where: { id: drop.id } });
+    if (moves) {
+      const effect = balanceEffect(keep.type, keep.amount);
+      await db.wallet.update({ where: { id: keep.walletId }, data: { balance: { increment: -effect } } });
+      await db.wallet.update({ where: { id: drop.walletId }, data: { balance: { increment: effect } } });
+    }
+    await db.transaction.update({
+      where: { id: keep.id },
+      data: {
+        note: keep.note ?? drop.note,
+        ...(betterCategory && { categoryId: drop.categoryId, bucket: drop.bucket }),
+        ...(takesLine && { statementRef: drop.statementRef, walletId: drop.walletId, method: drop.method }),
+      },
+    });
+  });
+  await emit({ name: "transaction.deleted", userId, transactionId: drop.id });
+  return { action: "merge", kept: keep.id, removed: drop.id };
 }
 
 // ── Monthly summary (wallet hero + money buckets) ──

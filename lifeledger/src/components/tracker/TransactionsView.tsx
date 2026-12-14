@@ -7,12 +7,13 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { BUCKET_BAR, BUCKET_TONE, Button, Card, Chip, IconTile, cx } from "@/components/ui/primitives";
 import { useViewState } from "@/components/ui/Reveal";
+import { DuplicatesModal } from "./DuplicatesModal";
 import { EditTransactionModal } from "./EditTransactionModal";
 import { ImportCsvModal } from "./ImportCsvModal";
 import { QuickAdd } from "./QuickAdd";
 import { RecurringCard } from "./RecurringCard";
 import { RuleCard } from "./RuleCard";
-import { BUCKETS, bucketLabel, type Category, type Recurring, type Rule, type Summary, type Transaction, type TransactionList, type Wallet, type WalletList } from "./types";
+import { BUCKETS, bucketLabel, type Category, type DuplicatePair, type Recurring, type Rule, type Summary, type Transaction, type TransactionList, type Wallet, type WalletList } from "./types";
 import { WalletModal } from "./WalletModal";
 
 type Props = {
@@ -39,6 +40,9 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
   const [importing, setImporting] = useState(false);
   const [walletModal, setWalletModal] = useState<Wallet | "new" | null>(null);
   const [quickType, setQuickType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
+  // Duplicate review: how many pairs are open (header button), and the popup when it is shown.
+  const [dupCount, setDupCount] = useState(0);
+  const [review, setReview] = useState<{ pairs: DuplicatePair[]; intro?: string } | null>(null);
   // How many rows are on screen. New filters or a new view mode start again from the first page.
   const [visible, setVisible] = useViewState((mode) => (mode === "detailed" ? Infinity : PAGE), filters);
 
@@ -75,10 +79,26 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
     return () => clearTimeout(t);
   }, [load, filters.q]);
 
+  const countDuplicates = useCallback(() => {
+    api<{ count: number }>("/api/transactions/duplicates").then((r) => setDupCount(r.count)).catch(() => setDupCount(0));
+  }, []);
+  useEffect(countDuplicates, [countDuplicates]);
+
   /** After any change: reload the table and let the server re-render wallets, buckets and rules. */
   function changed() {
     load();
     router.refresh();
+    countDuplicates();
+  }
+
+  async function openReview() {
+    setReview({ pairs: (await api<{ pairs: DuplicatePair[] }>("/api/transactions/duplicates")).pairs });
+  }
+
+  /** Right after an entry is saved: if it looks like one already recorded, open the review for that pair. */
+  async function checkNewEntry(transactionId: string) {
+    const r = await api<{ count: number; pairs: DuplicatePair[] }>(`/api/transactions/duplicates?transactionId=${transactionId}`).catch(() => null);
+    if (r?.count) setReview({ pairs: r.pairs, intro: "Saved — but it looks like something you already recorded." });
   }
 
   const newRule = rules.find((r) => r.status === "LEARNED");
@@ -91,6 +111,7 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
         actions={
           <>
             <Button variant="soft" icon="arrow-right" href="/bills">Bills &amp; calendar</Button>
+            {dupCount > 0 && <Button variant="soft" icon="copy" onClick={openReview}>Review duplicates ({dupCount})</Button>}
             <Button icon="upload" onClick={() => setImporting(true)}>Import CSV</Button>
             <Button variant="primary" icon="plus" onClick={() => document.getElementById("quick-add")?.scrollIntoView({ behavior: "smooth" })}>
               Add entry
@@ -227,14 +248,22 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
         </Card>
 
         <div className="space-y-4">
-          <QuickAdd type={quickType} setType={setQuickType} wallets={wallets.wallets} categories={categories} today={today} onSaved={changed} />
+          <QuickAdd type={quickType} setType={setQuickType} wallets={wallets.wallets} categories={categories} today={today} onSaved={(id) => { changed(); checkNewEntry(id); }} />
           {newRule && <RuleCard rule={newRule} allRules={rules} onChanged={changed} />}
           <RecurringCard rules={recurring} onChanged={changed} />
         </div>
       </div>
 
       {editing && <EditTransactionModal tx={editing} wallets={wallets.wallets} categories={categories} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); changed(); }} />}
-      {importing && <ImportCsvModal wallets={wallets.wallets} onClose={() => setImporting(false)} onImported={changed} />}
+      {importing && (
+        <ImportCsvModal
+          wallets={wallets.wallets}
+          onClose={() => setImporting(false)}
+          onImported={changed}
+          onReview={(pairs, intro) => { setImporting(false); setReview({ pairs, intro }); }}
+        />
+      )}
+      {review && <DuplicatesModal pairs={review.pairs} intro={review.intro} onClose={() => setReview(null)} onChanged={changed} />}
       {walletModal && <WalletModal wallet={walletModal === "new" ? null : walletModal} onClose={() => setWalletModal(null)} onSaved={() => { setWalletModal(null); changed(); }} />}
     </>
   );

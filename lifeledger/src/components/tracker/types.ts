@@ -9,6 +9,7 @@ export type Transaction = TransactionList["transactions"][number];
 export type Category = Awaited<ReturnType<typeof tracker.listCategories>>[number];
 export type Rule = Awaited<ReturnType<typeof tracker.listRules>>[number];
 export type Suggestion = Awaited<ReturnType<typeof tracker.suggest>>;
+export type DuplicatePair = Awaited<ReturnType<typeof tracker.findDuplicates>>["pairs"][number];
 
 export const BUCKETS = [
   { value: "ESSENTIALS", label: "Essentials" },

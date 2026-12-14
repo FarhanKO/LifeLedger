@@ -253,43 +253,68 @@ export type OwnWallet = { id: string; name: string };
 export type LinePlan =
   | { status: "NEW" }
   | { status: "DUPLICATE"; reason: string }
-  | { status: "MATCH"; reason: string; entry: LedgerEntry }
-  | { status: "TRANSFER"; reason: string; otherWalletId: string; mirror: LedgerEntry | null };
+  | { status: "MATCH"; reason: string; confidence: number; entry: LedgerEntry }
+  | { status: "TRANSFER"; reason: string; confidence: number; otherWalletId: string; mirror: LedgerEntry | null };
+
+type Comparable = { walletId: string; day: string; type: TxType; amount: Paisa; description: string; categoryName: string };
 
 /**
- * Pairs statement lines with entries the user already recorded. A pair needs the same direction, the exact amount,
- * dates at most MATCH_DAYS apart and some sign that it is the same thing: a shared merchant word, the same category,
- * or (only in the same wallet) the same day. Each entry pairs with one line at most; the strongest pairs go first.
+ * How sure we are (0–99 %) that two records are one payment: the same amount and direction count 40, a shared
+ * merchant word 35 (40 with the same category too) or only the same category 20, close dates up to 20 (same day 20,
+ * 1 day 15, 2 days 8), and the same wallet 5.
  */
+export function matchConfidence(e: { gap: number; word: boolean; sameCategory: boolean; sameWallet: boolean }): number {
+  const evidence = e.word ? (e.sameCategory ? 40 : 35) : e.sameCategory ? 20 : 0;
+  const closeness = [20, 15, 8][e.gap] ?? 0;
+  return Math.min(99, 40 + evidence + closeness + (e.sameWallet ? 5 : 0));
+}
+
+/**
+ * Do two records look like the same payment? It needs the same direction, the exact amount, dates at most
+ * MATCH_DAYS apart and some sign it is the same thing: a shared merchant word, the same category, or (only in
+ * the same wallet) the same day. Returns how sure we are and why, or null.
+ */
+export function compareRecords(x: Comparable, y: Comparable) {
+  if (x.type !== y.type || x.amount !== y.amount) return null;
+  const gap = daysApart(x.day, y.day);
+  if (gap > MATCH_DAYS) return null;
+  const word = sharedWord(x.description, y.description);
+  const sameCategory = x.categoryName === y.categoryName && !GENERIC_CATEGORIES.includes(x.categoryName);
+  const sameWallet = x.walletId === y.walletId;
+  if (!word && !sameCategory && (gap > 0 || !sameWallet)) return null; // the amount alone is not enough
+  const evidence = word ? `both say "${word}"` : sameCategory ? `both ${x.categoryName}` : null;
+  const when = gap === 0 ? "same day" : `${gap} day${gap > 1 ? "s" : ""} apart`;
+  return {
+    confidence: matchConfidence({ gap, word: word !== null, sameCategory, sameWallet }),
+    reason: ["Same amount", when, evidence].filter(Boolean).join(", "),
+  };
+}
+
+/** Keeps the most confident pairs, each record in one pair at most. */
+function bestPairs<P extends { confidence: number }>(pairs: P[], ids: (p: P) => [string, string]): P[] {
+  const used = new Set<string>();
+  return [...pairs]
+    .sort((p, q) => q.confidence - p.confidence)
+    .filter((p) => {
+      const [x, y] = ids(p);
+      if (used.has(x) || used.has(y)) return false;
+      used.add(x).add(y);
+      return true;
+    });
+}
+
+/** Pairs statement lines with entries the user already recorded (compareRecords). The most confident pairs go first. */
 export function matchEntries(walletId: string, lines: StatementLine[], entries: LedgerEntry[]) {
-  const pairs: { line: number; entry: LedgerEntry; score: number; reason: string }[] = [];
+  const pairs: { line: number; entry: LedgerEntry; confidence: number; reason: string }[] = [];
   for (const line of lines) {
     for (const entry of entries) {
-      if (entry.tied || entry.type !== line.type || entry.amount !== line.amount) continue;
-      const gap = daysApart(entry.day, line.day);
-      if (gap > MATCH_DAYS) continue;
-      const word = sharedWord(entry.description, line.description);
-      const sameCategory = entry.categoryName === line.categoryName && !GENERIC_CATEGORIES.includes(line.categoryName);
-      const elsewhere = entry.walletId !== walletId; // saved in another wallet (e.g. Cash instead of the card)
-      if (!word && !sameCategory && (gap > 0 || elsewhere)) continue; // the amount alone is not enough
-      const evidence = word ? `both say "${word}"` : sameCategory ? `both ${line.categoryName}` : null;
-      const when = gap === 0 ? "same day" : `${gap} day${gap > 1 ? "s" : ""} apart`;
-      pairs.push({
-        line: line.line,
-        entry,
-        score: (word ? 4 : 0) + (sameCategory ? 2 : 0) - gap - (elsewhere ? 1 : 0),
-        reason: ["Same amount", when, evidence].filter(Boolean).join(", "),
-      });
+      if (entry.tied) continue; // already matched to another statement line
+      const found = compareRecords({ ...line, walletId }, entry);
+      if (found) pairs.push({ line: line.line, entry, ...found });
     }
   }
-  pairs.sort((a, b) => b.score - a.score);
-  const matched = new Map<number, { entry: LedgerEntry; reason: string }>();
-  const used = new Set<string>();
-  for (const p of pairs) {
-    if (matched.has(p.line) || used.has(p.entry.id)) continue;
-    matched.set(p.line, { entry: p.entry, reason: p.reason });
-    used.add(p.entry.id);
-  }
+  const matched = new Map<number, { entry: LedgerEntry; reason: string; confidence: number }>();
+  for (const p of bestPairs(pairs, (p) => [`line:${p.line}`, p.entry.id])) matched.set(p.line, { entry: p.entry, reason: p.reason, confidence: p.confidence });
   return matched;
 }
 
@@ -322,9 +347,9 @@ export function findTransfer(walletId: string, line: StatementLine, otherWallets
     .sort((a, b) => daysApart(a.day, line.day) - daysApart(b.day, line.day))[0];
   if (mirror) {
     const name = otherWallets.find((w) => w.id === mirror.walletId)!.name;
-    return { otherWalletId: mirror.walletId, mirror, reason: `The other side is "${mirror.description}" in ${name}` };
+    return { otherWalletId: mirror.walletId, mirror, confidence: 90, reason: `The other side is "${mirror.description}" in ${name}` };
   }
-  if (named) return { otherWalletId: named.id, mirror: null, reason: `Mentions your ${named.name} wallet` };
+  if (named) return { otherWalletId: named.id, mirror: null, confidence: 75, reason: `Mentions your ${named.name} wallet` };
   return null;
 }
 
@@ -363,4 +388,39 @@ export function planStatement(
     plans.set(line.line, transfer ? { status: "TRANSFER", ...transfer } : { status: "NEW" });
   }
   return plans;
+}
+
+// ── Duplicate review ────────────────────────────────────────────────
+// The same payment recorded twice inside the ledger: a double tap on Save, a bill paid and also typed in,
+// a statement line imported "anyway".
+
+/** An order-free key for a pair of entries, used to remember "keep both". */
+export const pairKey = (a: string, b: string) => [a, b].sort().join("+");
+
+export type DuplicatePair = { a: LedgerEntry; b: LedgerEntry; confidence: number; reason: string };
+
+/**
+ * Entries that look like the same payment (compareRecords), most confident first, each entry in one pair at most.
+ * Two entries a statement confirmed separately are real (the bank shows two), and pairs the user kept are skipped.
+ */
+export function findDuplicatePairs(entries: LedgerEntry[], kept: Set<string>): DuplicatePair[] {
+  const pairs: DuplicatePair[] = [];
+  entries.forEach((a, i) => {
+    for (const b of entries.slice(i + 1)) {
+      if (a.kind !== "entry" || b.kind !== "entry" || (a.tied && b.tied) || kept.has(pairKey(a.id, b.id))) continue;
+      const found = compareRecords(a, b);
+      if (found) pairs.push({ a, b, ...found });
+    }
+  });
+  return bestPairs(pairs, (p) => [p.a.id, p.b.id]);
+}
+
+/**
+ * Which duplicate survives a merge: one a bill, debt, IOU or goal payment uses (deleting it would undo that
+ * payment), else one a statement confirmed, else the first. Null when both are such payments.
+ */
+export function mergeOrder(a: LedgerEntry, b: LedgerEntry): { keep: LedgerEntry; drop: LedgerEntry } | null {
+  if (a.locked && b.locked) return null;
+  if (b.locked || (!a.locked && b.tied && !a.tied)) return { keep: b, drop: a };
+  return { keep: a, drop: b };
 }

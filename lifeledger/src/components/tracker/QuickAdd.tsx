@@ -13,7 +13,7 @@ type Props = {
   wallets: Wallet[];
   categories: Category[];
   today: string;
-  onSaved: () => void;
+  onSaved: (transactionId: string) => void; // the parent then checks it for a duplicate
 };
 
 const rowClass = "flex h-12 items-center gap-3 rounded-[14px] bg-white px-3.5 text-sm";
@@ -53,7 +53,7 @@ export function QuickAdd({ type, setType, wallets, categories, today, onSaved }:
     setBusy(true);
     setStatus(null);
     try {
-      const res = await api<{ transaction: { description: string; amountText: string; category: { name: string } }; wallet: { name: string; balanceText: string } }>("/api/transactions", {
+      const res = await api<{ transaction: { id: string; description: string; amountText: string; category: { name: string } }; wallet: { name: string; balanceText: string } }>("/api/transactions", {
         body: {
           type,
           amount,
@@ -75,7 +75,7 @@ export function QuickAdd({ type, setType, wallets, categories, today, onSaved }:
       setMethod("");
       setNote("");
       setRepeat(false);
-      onSaved();
+      onSaved(res.transaction.id);
     } catch (err) {
       setStatus({ ok: false, text: (err as Error).message });
     } finally {
