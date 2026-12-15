@@ -16,7 +16,7 @@ export default async function AdminPage() {
   const [applications, reports, contacts, commission, meet] = await Promise.all([counsellors.applications(), forum.reports(), counsellors.emergencyHelp(null), consultations.commissionPct(), consultations.platformMeet(user.id)]);
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Admin" subtitle="Verify counsellors, review reported posts, maintain the Emergency Help Directory and set the commission" />
       <AdminPanel applications={applications} reports={reports} contacts={contacts} />
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -22,7 +22,7 @@ export async function overview(userId: string) {
   const [user, pref] = await Promise.all([requireAccount(userId), repo.findPreference(userId)]);
   return {
     profile: {
-      name: user.name, email: user.email, phone: user.phone ?? "", lifeStage: user.lifeStage,
+      name: user.name, email: user.email, phone: user.phone ?? "", lifeStage: user.lifeStage, role: user.role,
       memberSince: ymd(user.createdAt), hasPassword: Boolean(user.passwordHash), googleLinked: Boolean(user.googleId),
     },
     display: displayFrom(pref),
@@ -43,7 +43,7 @@ export async function startPageFor(userId: string) {
 /** Saves name and phone. The session token carries the name, so a fresh token is returned with it. */
 export async function updateProfile(userId: string, input: ProfileInput) {
   const user = await repo.updateProfile(userId, input);
-  const token = await signToken({ id: user.id, role: user.role, name: user.name });
+  const token = await signToken({ id: user.id, role: user.role, name: user.name, version: user.sessionVersion });
   return { profile: { name: user.name, phone: user.phone ?? "" }, token };
 }
 
@@ -52,8 +52,11 @@ export async function changePassword(userId: string, input: PasswordInput) {
   const currentCorrect = Boolean(user.passwordHash && input.current && (await bcrypt.compare(input.current, user.passwordHash)));
   const problem = passwordChangeProblem({ hasPassword: Boolean(user.passwordHash), currentCorrect, current: input.current, next: input.next });
   if (problem) throw new ApiError(400, problem);
-  await repo.setPasswordHash(userId, await bcrypt.hash(input.next, 10));
-  return { changed: true, hadPassword: Boolean(user.passwordHash) };
+  // Saving the password also adds 1 to sessionVersion, which logs out every other device. This browser
+  // gets a fresh token (the route sets it as the cookie) so the person stays logged in here.
+  const saved = await repo.setPasswordHash(userId, await bcrypt.hash(input.next, 10));
+  const token = await signToken({ id: saved.id, role: saved.role, name: saved.name, version: saved.sessionVersion });
+  return { changed: true, hadPassword: Boolean(user.passwordHash), token };
 }
 
 export async function saveDisplay(userId: string, input: DisplayInput) {

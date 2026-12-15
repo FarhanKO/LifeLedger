@@ -45,14 +45,17 @@ export function ProfileCard({ profile }: { profile: SettingsData["profile"] }) {
           <input className={`${inputClass} bg-card text-secondary`} value={profile.email} readOnly />
         </Field>
 
-        <div className="flex flex-wrap items-center gap-3 rounded-inner bg-white p-3">
-          <span className="grid size-9 place-items-center rounded-[10px] bg-violet-bg text-violet"><Icon name="milestone" size={17} /></span>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-secondary">Life stage</p>
-            <p className="text-sm font-medium">{profile.lifeStage ?? "Not assessed yet"}</p>
+        {/* The life-stage assessment is for money users; counsellors and admins have none. */}
+        {profile.role === "USER" && (
+          <div className="flex flex-wrap items-center gap-3 rounded-inner bg-white p-3">
+            <span className="grid size-9 place-items-center rounded-[10px] bg-violet-bg text-violet"><Icon name="milestone" size={17} /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-secondary">Life stage</p>
+              <p className="text-sm font-medium">{profile.lifeStage ?? "Not assessed yet"}</p>
+            </div>
+            <Button size="sm" variant="soft" icon="refresh" href="/onboarding">{profile.lifeStage ? "Retake assessment" : "Start assessment"}</Button>
           </div>
-          <Button size="sm" variant="soft" icon="refresh" href="/onboarding">{profile.lifeStage ? "Retake assessment" : "Start assessment"}</Button>
-        </div>
+        )}
 
         <Notice>{error}</Notice>
         <Notice tone="green">{saved}</Notice>

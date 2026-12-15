@@ -12,9 +12,9 @@ export default async function AlertsPage() {
   const data = await alerts.list(user.id);
   return (
     <>
-      <TopBar search="Search alerts…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Alerts" subtitle="Early warnings before money gets tight — by email, push and here" />
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <div className="space-y-4">
           <AlertInbox data={data} />
           <DeliveryLog data={data} />

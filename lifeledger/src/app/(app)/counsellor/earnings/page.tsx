@@ -13,7 +13,7 @@ export default async function EarningsPage() {
   const e = await consultations.earningsFor(user).catch(() => null);
   return (
     <>
-      <TopBar search="Search payments…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Earnings" subtitle={`Paid sessions after the platform commission (now ${e?.commissionPct ?? 10}%, set by the admin)`} actions={<Button icon="chevron-left" href="/counsellor">Desk</Button>} />
       {!e ? (
         <Card className="mt-6 text-sm text-secondary">This login has no counsellor profile.</Card>

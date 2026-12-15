@@ -4,7 +4,7 @@ import type { Display } from "@/server/modules/settings/rules";
 export type { Display };
 
 export type SettingsData = {
-  profile: { name: string; email: string; phone: string; lifeStage: string | null; memberSince: string; hasPassword: boolean; googleLinked: boolean };
+  profile: { name: string; email: string; phone: string; lifeStage: string | null; role: string; memberSince: string; hasPassword: boolean; googleLinked: boolean };
   display: Display;
   startPages: readonly { href: string; label: string }[];
 };

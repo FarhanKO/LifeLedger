@@ -38,9 +38,12 @@ export function DisplayCard({ data }: { data: SettingsData }) {
         <Row icon="pause" label="Reduce motion" hint="Turn off slide and fade animations.">
           <Switch label="Reduce motion" checked={d.reduceMotion} onChange={(reduceMotion) => setD({ ...d, reduceMotion })} />
         </Row>
-        <Row icon="dashboard" label="Start page" hint="The page that opens when you log in.">
-          <Picker variant="field" label="Start page" value={d.startPage} onChange={(v) => setD({ ...d, startPage: v as Display["startPage"] })} buttonClassName="!h-9 !w-44 !rounded-[10px] text-sm" options={data.startPages.map((p) => ({ value: p.href, label: p.label }))} />
-        </Row>
+        {/* Counsellors and admins always start on their own desk, so only money users pick a start page. */}
+        {data.profile.role === "USER" && (
+          <Row icon="dashboard" label="Start page" hint="The page that opens when you log in.">
+            <Picker variant="field" label="Start page" value={d.startPage} onChange={(v) => setD({ ...d, startPage: v as Display["startPage"] })} buttonClassName="!h-9 !w-44 !rounded-[10px] text-sm" options={data.startPages.map((p) => ({ value: p.href, label: p.label }))} />
+          </Row>
+        )}
         <Row icon="list-checks" label="Amount of detail" hint="Simple shows headline numbers first. Changes right away, also in the top bar.">
           <ViewToggle />
         </Row>

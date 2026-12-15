@@ -4,7 +4,7 @@ import type { BigEvent, CalendarLink } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, sumPaisa, toTaka } from "@/server/core/money";
 import { addDays, addMonths, daysInMonth, fmtDay, fmtMonth, monthKey, monthRange, now, parseYmd, today, ymd } from "@/server/core/time";
-import { signToken, verifyToken } from "@/server/core/token";
+import { readSignedToken, signToken } from "@/server/core/token";
 import { calendarFor, calendarMode, exchangeGoogleCode, googleAuthUrl } from "@/server/infra/calendar";
 import { prisma } from "@/server/infra/db";
 import * as tracker from "@/server/modules/tracker/service";
@@ -439,7 +439,7 @@ export async function connectCalendar(userId: string) {
 
 /** OAuth redirect target in google mode: store the tokens, then push every bill and event. */
 export async function finishGoogleConnect(code: string, state: string) {
-  const who = await verifyToken(state);
+  const who = await readSignedToken(state);
   if (!who || who.role !== "CALENDAR_STATE") throw new ApiError(400, "Invalid OAuth state");
   const token = await exchangeGoogleCode(code);
   await prisma.calendarLink.upsert({

@@ -23,7 +23,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   if (!d) {
     return (
       <>
-        <TopBar search="Search sessions, counsellors…" initials={initials(user.name)} />
+        <TopBar initials={initials(user.name)} />
         <PageHeader title="Sessions" subtitle="Your counselling sessions, payments and action plans" actions={<Button variant="primary" icon="search" href="/counsellors">Find a counsellor</Button>} />
         {params.id && <p className="mt-6 rounded-inner bg-amber-bg px-4 py-3 text-sm text-amber">That session was not found.</p>}
         <MyBookings rows={bookings} />
@@ -35,7 +35,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <TopBar search="Search sessions, counsellors…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title={`Session with ${d.counsellor}`}
         subtitle={`${d.topic} · ${d.when} · ${d.minutes} min · Google Meet`}

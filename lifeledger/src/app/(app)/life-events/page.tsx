@@ -21,7 +21,7 @@ export default async function LifeEventsPage() {
 
   return (
     <>
-      <TopBar search="Search plans…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Life events"
         subtitle="Plan big moments at today's prices — and re-plan when life changes"

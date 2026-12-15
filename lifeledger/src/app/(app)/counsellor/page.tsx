@@ -15,7 +15,7 @@ export default async function CounsellorDeskPage() {
   const requests = listing ? await consultations.list({ id: user.id, role: user.role, name: user.name }) : [];
   return (
     <>
-      <TopBar search="Search requests…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Counsellor desk" subtitle="Your requests, weekly availability, leave days and service listing" actions={<Button icon="community" href="/community">Answer in the community</Button>} />
       {listing ? <Desk listing={listing} requests={requests} today={ymd(today())} /> : <Card className="mt-6 text-sm text-secondary">This login has no counsellor application. Sign up as a counsellor to apply.</Card>}
     </>

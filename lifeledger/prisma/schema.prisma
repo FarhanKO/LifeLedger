@@ -30,6 +30,12 @@ model User {
   lifeStage    String? // set by onboarding, e.g. "Freelancer · Irregular income"
   createdAt    DateTime @default(now())
 
+  // Login protection: 5 wrong passwords in a row lock the account for 15 minutes (accounts/rules.ts).
+  failedLogins   Int       @default(0)
+  lockedUntil    DateTime?
+  // Every session token carries this number; changing the password adds 1, so older tokens stop working.
+  sessionVersion Int       @default(0)
+
   wallets          Wallet[]
   transactions     Transaction[]
   categoryRules    CategoryRule[]

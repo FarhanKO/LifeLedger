@@ -13,7 +13,7 @@ export default async function AdminHelpPage() {
   const articles = await support.adminArticles();
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Help articles"
         subtitle={`${articles.length} articles · ${articles.filter((a) => !a.published).length} hidden · users and counsellors each see their own guides`}

@@ -1,5 +1,6 @@
 // Top bar from Figma: search pill, Simple/Detailed switch, date, "Ask LifeLedger AI", bell, avatar.
-// The search pill submits to /transactions?q=… (a GET form, so it also works before JavaScript loads).
+// The search pill submits to /transactions?q=… (a GET form, so it also works before JavaScript loads). It says
+// "Search transactions…" on every page because that is what it searches.
 import { cookies } from "next/headers";
 import Form from "next/form";
 import Link from "next/link";
@@ -9,7 +10,7 @@ import { ViewToggle } from "@/components/ui/Reveal";
 import { fmtLong, today } from "@/server/core/time";
 import { SESSION_COOKIE, verifyToken } from "@/server/core/token";
 
-export async function TopBar({ search, initials }: { search: string; initials: string }) {
+export async function TopBar({ initials }: { initials: string }) {
   // The assistant and the risk-alert bell are for money users; counsellors and admins don't get them.
   const session = await verifyToken((await cookies()).get(SESSION_COOKIE)?.value);
   const isUser = session?.role === "USER";
@@ -19,7 +20,7 @@ export async function TopBar({ search, initials }: { search: string; initials: s
       {isUser ? (
         <Form action="/transactions" role="search" className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full bg-card px-5 text-sm text-secondary lg:max-w-[420px]">
           <Icon name="search" size={19} />
-          <input name="q" type="search" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder={search} aria-label="Search transactions" />
+          <input name="q" type="search" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder="Search transactions…" aria-label="Search transactions" />
         </Form>
       ) : (
         <span className="flex-1" />

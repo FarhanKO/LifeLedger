@@ -20,7 +20,7 @@ export default async function SupportQueuePage({ searchParams }: { searchParams:
 
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Support queue"
         subtitle={`${q.counts.OPEN} need a reply${q.overdue ? ` · ${q.overdue} overdue` : ""} · support hours Sun–Thu, 9 am–5 pm`}

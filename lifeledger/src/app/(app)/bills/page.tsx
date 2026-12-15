@@ -21,7 +21,7 @@ export default async function BillsPage() {
   ]);
   return (
     <>
-      <TopBar search="Search bills, payees, events…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <BillsView
         calendar={calendar}
         upcoming={upcoming}

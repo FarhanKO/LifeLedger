@@ -19,7 +19,7 @@ export default async function CounsellorSessionPage({ params }: { params: Promis
   if (!d) {
     return (
       <>
-        <TopBar search="Search requests…" initials={initials(user.name)} />
+        <TopBar initials={initials(user.name)} />
         <PageHeader title="Session" subtitle="Not found" actions={<Button icon="chevron-left" href="/counsellor">Back to desk</Button>} />
         <Card className="mt-6 text-sm text-secondary">This session doesn&apos;t exist or isn&apos;t one of yours.</Card>
       </>
@@ -30,7 +30,7 @@ export default async function CounsellorSessionPage({ params }: { params: Promis
 
   return (
     <>
-      <TopBar search="Search requests…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title={`Session with ${d.user ?? "user"}`}
         subtitle={`${d.topic} · ${d.when} · ${d.minutes} min`}

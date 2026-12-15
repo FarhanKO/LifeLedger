@@ -63,7 +63,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <TopBar search="Search transactions, insights…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Dashboard"
         subtitle="Where your money comes from, where it goes, and how healthy it is"

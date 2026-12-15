@@ -22,7 +22,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
 
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <nav className="mt-6 text-sm text-secondary" aria-label="Breadcrumb">
         <Link href="/help" className="inline-flex items-center gap-1 hover:text-primary"><Icon name="chevron-left" size={15} />Help & support</Link>
       </nav>

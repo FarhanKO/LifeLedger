@@ -17,7 +17,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   });
   return (
     <>
-      <TopBar search="Search the community…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title={`${thread.board} board`} subtitle="Community answers are general information, not personal advice" />
       <PostThread initial={thread} isCounsellor={user.role === "COUNSELLOR"} />
     </>

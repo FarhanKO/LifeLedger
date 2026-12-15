@@ -95,7 +95,7 @@ const timeClass = "h-8 w-[120px] rounded-[10px] border border-line bg-white px-2
 
 function Group({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <fieldset className="rounded-inner bg-white px-4 pb-1 pt-4">
+    <fieldset className="min-w-0 rounded-inner bg-white px-4 pb-1 pt-4">
       <legend className="sr-only">{title}</legend>
       <p className="text-[15px] font-semibold">{title}</p>
       <p className="mt-0.5 text-xs text-secondary">{hint}</p>

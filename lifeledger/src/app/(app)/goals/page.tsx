@@ -25,14 +25,14 @@ export default async function GoalsPage() {
 
   return (
     <>
-      <TopBar search="Search goals…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Savings goals"
         subtitle="One plan for all your goals — and what to fund first"
         actions={<GoalFormButton kinds={data.kinds} minDate={minDate} />}
       />
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <Card hero className="!p-7">
           <p className="caption !text-secondary">You can put aside each month</p>
           <p className="num mt-2 text-[40px] font-bold leading-none">{data.capacity.text}</p>

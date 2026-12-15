@@ -33,7 +33,7 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <TopBar search="Search categories, festivals…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title={`${name} budget`}
         subtitle={b ? `Built for ${b.template} · from your assessment and the last three months of spending` : `${fmtMonth(start)} · no plan yet`}

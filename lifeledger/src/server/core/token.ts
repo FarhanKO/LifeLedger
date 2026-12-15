@@ -4,7 +4,8 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "ll_session";
 
-export type TokenUser = { id: string; role: string; name: string };
+/** version = the user's sessionVersion when the token was made (0 for tokens made before it existed). */
+export type TokenUser = { id: string; role: string; name: string; version?: number };
 
 function secret() {
   const value = process.env.AUTH_SECRET;
@@ -14,7 +15,7 @@ function secret() {
 }
 
 export async function signToken(user: TokenUser): Promise<string> {
-  return new SignJWT({ role: user.role, name: user.name })
+  return new SignJWT({ role: user.role, name: user.name, sv: user.version ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id)
     .setIssuedAt()
@@ -22,15 +23,26 @@ export async function signToken(user: TokenUser): Promise<string> {
     .sign(secret());
 }
 
-/** Returns the user inside the token, or null when it is missing, forged or expired. */
-export async function verifyToken(token: string | undefined | null): Promise<TokenUser | null> {
+/** Any token signed with our secret (a login or the Google Calendar OAuth `state`), or null when missing, forged or expired. */
+export async function readSignedToken(token: string | undefined | null): Promise<TokenUser | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
-    return { id: String(payload.sub), role: String(payload.role), name: String(payload.name) };
+    return { id: String(payload.sub), role: String(payload.role), name: String(payload.name), version: Number(payload.sv ?? 0) };
   } catch {
     return null;
   }
+}
+
+const SESSION_ROLES = ["USER", "COUNSELLOR", "ADMIN"];
+
+/**
+ * The logged-in user inside a session token, or null. Only a real role counts: the calendar `state`
+ * (role "CALENDAR_STATE") is signed with the same secret but must never work as a login cookie.
+ */
+export async function verifyToken(token: string | undefined | null): Promise<TokenUser | null> {
+  const user = await readSignedToken(token);
+  return user && SESSION_ROLES.includes(user.role) ? user : null;
 }
 
 const WEEK_SECONDS = 7 * 24 * 3600;

@@ -4,6 +4,6 @@ import { requireUser } from "@/server/engine/policy/auth";
 import * as settings from "@/server/modules/settings/service";
 
 export const GET = handle(async (req) => {
-  const user = await requireUser(req);
+  const user = await requireUser(req, ["USER", "COUNSELLOR", "ADMIN"]); // every role has Settings
   return json(await settings.overview(user.id));
 });

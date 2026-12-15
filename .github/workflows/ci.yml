@@ -39,6 +39,8 @@ jobs:
           cache: npm
           cache-dependency-path: lifeledger/package-lock.json
       - run: npm ci # also runs `prisma generate` (postinstall)
+      # next-env.d.ts is gitignored; it tells TypeScript about image imports and route types. Generate it first.
+      - run: npx next typegen
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run lint:layers

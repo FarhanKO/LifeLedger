@@ -10,7 +10,9 @@ export const findUser = (id: string) =>
 
 export const updateProfile = (id: string, data: { name: string; phone: string | null }) => prisma.user.update({ where: { id }, data });
 
-export const setPasswordHash = (id: string, passwordHash: string) => prisma.user.update({ where: { id }, data: { passwordHash } });
+// A new password also ends every older login (the tokens carry the previous sessionVersion).
+export const setPasswordHash = (id: string, passwordHash: string) =>
+  prisma.user.update({ where: { id }, data: { passwordHash, sessionVersion: { increment: 1 } } });
 
 export const findPreference = (userId: string) => prisma.userPreference.findUnique({ where: { userId } });
 

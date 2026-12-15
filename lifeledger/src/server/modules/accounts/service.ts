@@ -9,7 +9,7 @@ import type { GoogleProfile } from "@/server/infra/sso";
 import * as counsellors from "@/server/modules/counsellors/service";
 import * as settings from "@/server/modules/settings/service";
 import * as repo from "./repo";
-import { decideGoogleSignIn } from "./rules";
+import { afterWrongPassword, decideGoogleSignIn, lockMinutesLeft } from "./rules";
 import type { LoginInput, RegisterInput } from "./schemas";
 
 export type Session = { token: string; home: string; user: { id: string; name: string; email: string; role: string } };
@@ -21,14 +21,22 @@ async function homeOf(user: User) {
 
 async function sessionFor(user: User, home?: string): Promise<Session> {
   home ??= await homeOf(user);
-  const token = await signToken({ id: user.id, role: user.role, name: user.name });
+  const token = await signToken({ id: user.id, role: user.role, name: user.name, version: user.sessionVersion });
   return { token, home, user: { id: user.id, name: user.name, email: user.email, role: user.role } };
 }
 
 export async function login(input: LoginInput): Promise<Session> {
+  // The real clock, not now(): with SIM_TIME pinning "today" for demos, a lock would never run out.
+  const at = new Date();
   const user = await repo.findByEmail(input.email.toLowerCase());
+  const wait = user ? lockMinutesLeft(user.lockedUntil, at) : 0;
+  if (wait > 0) throw new ApiError(429, `Too many wrong passwords. Try again in ${wait} minute${wait === 1 ? "" : "s"}.`);
   if (user && !user.passwordHash) throw new ApiError(401, "This account was made with Google. Use “Continue with Google” to log in.");
-  if (!user || !(await bcrypt.compare(input.password, user.passwordHash!))) throw new ApiError(401, "Wrong email or password");
+  if (!user || !(await bcrypt.compare(input.password, user.passwordHash!))) {
+    if (user) await repo.saveFailedLogins(user.id, afterWrongPassword(user.failedLogins, at));
+    throw new ApiError(401, "Wrong email or password");
+  }
+  if (user.failedLogins > 0 || user.lockedUntil) await repo.saveFailedLogins(user.id, { failedLogins: 0, lockedUntil: null });
   return sessionFor(user);
 }
 

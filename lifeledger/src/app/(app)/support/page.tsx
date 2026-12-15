@@ -16,7 +16,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Support requests"
         subtitle="Questions to the LifeLedger team and their replies. We email you when we answer."

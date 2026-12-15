@@ -60,7 +60,7 @@ export default async function IncomePage() {
 
   return (
     <>
-      <TopBar search="Search transactions, payees, notes…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title={remit ? "Income & Remittance" : "Income"}
         subtitle={remit ? "How your income moves, what to do about it, and what the money from abroad really brought in" : "How your income moves, and what to do about it"}
@@ -69,7 +69,7 @@ export default async function IncomePage() {
       />
 
       {/* ── Income ── */}
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <ExpandCard hero hover className="!p-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

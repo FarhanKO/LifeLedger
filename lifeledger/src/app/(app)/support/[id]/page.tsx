@@ -21,7 +21,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
 
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <nav className="mt-6 text-sm text-secondary" aria-label="Breadcrumb">
         <Link href={staff ? "/admin/support" : "/support"} className="inline-flex items-center gap-1 hover:text-primary">
           <Icon name="chevron-left" size={15} />{staff ? "Support queue" : "Support requests"}

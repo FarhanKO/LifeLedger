@@ -22,7 +22,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   ]);
   return (
     <>
-      <TopBar search="Search transactions, payees, notes…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <TransactionsView
         key={q} // a new search from the top bar starts the filters afresh
         initialQuery={q}

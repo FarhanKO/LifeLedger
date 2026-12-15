@@ -2,7 +2,8 @@
 // "today" = Mon 9 Nov 2026 (SIM_TIME). Run with: npx prisma db seed
 // Demo logins (all use DEMO_PASSWORD): rafi@lifeledger.test (user), mim@lifeledger.test (user),
 // counsellor@lifeledger.test (verified counsellor), sadia@lifeledger.test (counsellor awaiting verification),
-// jahid@lifeledger.test (counsellor whose application was rejected), karim@lifeledger.test (user), admin@lifeledger.test (admin).
+// jahid@lifeledger.test (counsellor whose application was rejected), karim@lifeledger.test (user), admin@lifeledger.test (admin;
+// uses SEED_ADMIN_PASSWORD instead when that is set, as it should be for the deployed database).
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -75,7 +76,10 @@ async function main() {
     data: { name: "Rafi Ahmed", email: "rafi@lifeledger.test", passwordHash, role: "USER", lifeStage: "Freelancer · Irregular income" },
   });
   const counsellorUser = await prisma.user.create({ data: { name: "MD Farhan", email: "counsellor@lifeledger.test", passwordHash, role: "COUNSELLOR" } });
-  await prisma.user.create({ data: { name: "LifeLedger Admin", email: "admin@lifeledger.test", passwordHash, role: "ADMIN" } });
+  // On a public deployment "0000" would let anyone into the admin desk, so the live seed passes its own
+  // admin password: SEED_ADMIN_PASSWORD="…" npx prisma db seed. Local and CI seeds keep the demo password.
+  const adminHash = process.env.SEED_ADMIN_PASSWORD ? await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD, 10) : passwordHash;
+  await prisma.user.create({ data: { name: "LifeLedger Admin", email: "admin@lifeledger.test", passwordHash: adminHash, role: "ADMIN" } });
 
   // ── Rafi's wallets (balances as of 9 Nov 2026 = ৳27,110) ──
   const walletRows = [

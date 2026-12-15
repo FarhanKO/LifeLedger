@@ -19,7 +19,7 @@ export default async function HelpPage() {
 
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Help & support"
         subtitle="Guides for every part of LifeLedger, and a real person when a guide is not enough"

@@ -17,7 +17,7 @@ export default async function ReferencePage() {
   const [taxData, fees, templates, ai, models] = await Promise.all([tax.adminData(), household.listFees(), lifeevents.templates(), assistant.settings(), ml.modelCard()]);
   return (
     <>
-      <TopBar search="Search…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Reference data" subtitle="The rules and tables the planners read — update them when NBR, banks or MFS providers change theirs" />
       <div className="mt-6 space-y-4">
         <TaxYearCard years={taxData.years} />

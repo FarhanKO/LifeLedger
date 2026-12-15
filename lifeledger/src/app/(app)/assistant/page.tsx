@@ -18,13 +18,13 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <TopBar search="Search conversations…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="AI Money Assistant"
         subtitle="Plain answers about your own numbers — in Bangla or English"
         actions={<Button variant="soft" icon="plus" href="/assistant">New conversation</Button>}
       />
-      <div className="mt-6 grid gap-4 lg:grid-cols-[260px_1fr]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
         <Card className="!p-4 lg:self-start">
           <p className="caption px-1">Conversations</p>
           {list.threads.length === 0 && <p className="mt-2 px-1 text-sm text-secondary">None yet.</p>}

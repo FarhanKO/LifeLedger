@@ -21,7 +21,7 @@ export default async function TaxPage() {
   const p = await tax.planner(user.id).catch(() => null);
   const header = (actions?: React.ReactNode) => (
     <>
-      <TopBar search="Search tax, investments…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader title="Tax & investments" subtitle="Your rebate, how to grow your savings and where to invest" actions={actions} />
     </>
   );
@@ -52,7 +52,7 @@ export default async function TaxPage() {
       {p.staleYear && <Notice className="mt-4">{p.staleYear}</Notice>}
       {p.estimated && <Notice tone="blue" className="mt-4">Income is projected from your Transactions for FY {p.fiscalYear}, and your taxpayer type and area come from your assessment. Open “My income details” to add tax already paid and make it exact.</Notice>}
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <Card hero className="!p-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="caption !text-secondary">{p.paid > 0 ? "Tax still to pay" : "Estimated tax payable"} · FY {p.fiscalYear}</p>

@@ -15,7 +15,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
   const posts = await forum.posts(user.id, { board: valid });
   return (
     <>
-      <TopBar search="Search the community…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Community"
         subtitle="Money questions and experiences — post anonymously; verified counsellors answer too"

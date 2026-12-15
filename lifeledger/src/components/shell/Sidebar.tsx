@@ -148,7 +148,7 @@ export function Sidebar({ user, lang = "en", remittance = false }: { user: { nam
           ))}
         </nav>
         <div className="mt-4 space-y-1 border-t border-line pt-4" lang={lang}>
-          {user.role === "USER" && <NavLink href="/settings" label={t("Settings")} icon="settings" active={pathname.startsWith("/settings")} />}
+          <NavLink href="/settings" label={t("Settings")} icon="settings" active={pathname.startsWith("/settings")} />
           {/* Every role: the Help Center and (users, counsellors) their support requests. */}
           <NavLink href="/help" label={t("Help & support")} icon="help" active={helpActive} />
           <button onClick={logout} className="flex h-11 w-full items-center gap-3.5 rounded-[12px] px-3.5 text-[15px] text-nav hover:bg-white/60">
@@ -208,11 +208,9 @@ export function Sidebar({ user, lang = "en", remittance = false }: { user: { nam
               </div>
             ))}
             <div className="mt-2 grid grid-cols-2 gap-2">
-              {user.role === "USER" && (
-                <Link href="/settings" onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", pathname.startsWith("/settings") ? "bg-active font-medium" : "bg-white text-nav")}>
-                  <Icon name="settings" size={18} />{t("Settings")}
-                </Link>
-              )}
+              <Link href="/settings" onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", pathname.startsWith("/settings") ? "bg-active font-medium" : "bg-white text-nav")}>
+                <Icon name="settings" size={18} />{t("Settings")}
+              </Link>
               <Link href="/help" onClick={closeDrawer} className={cx("flex h-11 items-center gap-2.5 rounded-[12px] px-3 text-sm", helpActive ? "bg-active font-medium" : "bg-white text-nav")}>
                 <Icon name="help" size={18} />{t("Help & support")}
               </Link>

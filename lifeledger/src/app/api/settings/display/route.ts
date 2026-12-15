@@ -5,6 +5,6 @@ import * as settings from "@/server/modules/settings/service";
 import { displaySchema } from "@/server/modules/settings/schemas";
 
 export const PATCH = handle(async (req) => {
-  const user = await requireUser(req);
+  const user = await requireUser(req, ["USER", "COUNSELLOR", "ADMIN"]); // every role has Settings
   return json(await settings.saveDisplay(user.id, displaySchema.parse(await readJson(req))));
 });

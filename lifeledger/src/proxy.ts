@@ -15,6 +15,7 @@ function pageRole(pathname: string): string | null {
   if (/^\/counsellor(\/|$)/.test(pathname)) return "COUNSELLOR"; // not /counsellors (the user directory)
   if (/^\/community(\/|$)/.test(pathname)) return null;
   if (/^\/(help|support)(\/|$)/.test(pathname)) return null; // Help & support: every role (admins answer requests)
+  if (/^\/settings(\/|$)/.test(pathname)) return null; // Settings: every role (profile, password, display)
   if (/^\/receipts(\/|$)/.test(pathname)) return null; // the payer or the session's counsellor (checked by the service)
   return "USER";
 }

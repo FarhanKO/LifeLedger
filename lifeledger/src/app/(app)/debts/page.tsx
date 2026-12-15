@@ -30,14 +30,14 @@ export default async function DebtsPage() {
 
   return (
     <>
-      <TopBar search="Search loans, people…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Debts & Dhar-Dena"
         subtitle="Pay loans off sooner, and keep money between friends and family clear"
         actions={<AddDebtButton wallets={walletOptions} bills={linkable} />}
       />
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <Card hero className="!p-7">
           <p className="caption !text-secondary">Formal debt</p>
           <p className="num mt-2 text-[40px] font-bold leading-none">{t.owedText}</p>

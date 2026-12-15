@@ -16,7 +16,7 @@ export default async function EmergencyHelpPage({ searchParams }: { searchParams
   const initialType = EMERGENCY_TYPES.includes(type as never) ? type! : "MEDICAL";
   return (
     <>
-      <TopBar search="Search help…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Emergency help"
         subtitle="Where to go right now, by type of emergency — maintained by LifeLedger admins"

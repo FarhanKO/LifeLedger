@@ -22,7 +22,7 @@ export default async function ShockSimulatorPage({ searchParams }: { searchParam
 
   return (
     <>
-      <TopBar search="Search scenarios…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Shock simulator"
         subtitle={'Test a "what-if" before it happens — projected from your real numbers'}

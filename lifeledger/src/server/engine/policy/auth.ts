@@ -23,6 +23,10 @@ export async function requireUser(req: Request, roles: Role[] = ["USER"]): Promi
   const user = await verifyToken(token);
   if (!user) throw new ApiError(401, "Invalid or expired token");
   if (!roles.includes(user.role as Role)) throw new ApiError(403, `Role ${user.role} cannot use this endpoint`);
+  // The signature alone isn't enough: the account may have been deleted, or the password changed since
+  // this token was made (that adds 1 to sessionVersion, which ends every older login).
+  const account = await prisma.user.findUnique({ where: { id: user.id }, select: { sessionVersion: true } });
+  if (!account || account.sessionVersion !== user.version) throw new ApiError(401, "Your session has ended. Please log in again.");
   return user;
 }
 
@@ -35,10 +39,13 @@ export const currentUser = cache(async () => {
   const store = await cookies();
   const session = await verifyToken(store.get(SESSION_COOKIE)?.value);
   if (!session) return null;
-  return prisma.user.findUnique({
+  const user = await prisma.user.findUnique({
     where: { id: session.id },
-    select: { id: true, name: true, email: true, role: true, lifeStage: true },
+    select: { id: true, name: true, email: true, role: true, lifeStage: true, sessionVersion: true },
   });
+  // A login from before the last password change no longer counts (see requireUser).
+  if (!user || user.sessionVersion !== session.version) return null;
+  return { id: user.id, name: user.name, email: user.email, role: user.role, lifeStage: user.lifeStage };
 });
 
 /**

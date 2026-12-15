@@ -26,7 +26,7 @@ export default async function EmergencyFundPage() {
 
   const header = (
     <>
-      <TopBar search="Search savings, scenarios…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Emergency fund & runway"
         subtitle="A target built for your life — not a fixed rule"

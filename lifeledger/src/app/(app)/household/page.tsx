@@ -17,7 +17,7 @@ export default async function HouseholdPage() {
 
   return (
     <>
-      <TopBar search="Search the household…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title={h ? h.name : "Household"}
         subtitle={h ? `You are ${h.me.roleLabel.toLowerCase()} · shared bills, budget and goals` : "Share bills and goals with family or flatmates"}
@@ -31,7 +31,7 @@ export default async function HouseholdPage() {
       {!h ? (
         <StartHousehold invitations={data.invitations} />
       ) : (
-        <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
+        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
           <div className="space-y-4">
             <MembersCard h={h} wallets={walletOptions} />
             <ExpensesCard h={h} />

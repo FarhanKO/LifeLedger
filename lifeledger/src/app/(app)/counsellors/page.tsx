@@ -28,7 +28,7 @@ export default async function CounsellorsPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <TopBar search="Search counsellors, topics, languages…" initials={initials(user.name)} />
+      <TopBar initials={initials(user.name)} />
       <PageHeader
         title="Find a counsellor"
         subtitle="Verified professionals — credentials checked by LifeLedger admins"
