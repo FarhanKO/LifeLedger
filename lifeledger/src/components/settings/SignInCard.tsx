@@ -45,7 +45,7 @@ export function SignInCard({ profile }: { profile: SettingsData["profile"] }) {
           </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="New password" hint="At least 8 characters">
+          <Field label="New password" hint="At least 8 characters, with letters and numbers">
             <input className={inputClass} type="password" value={form.next} onChange={set("next")} required minLength={8} maxLength={72} autoComplete="new-password" />
           </Field>
           <Field label="Repeat new password">

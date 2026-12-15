@@ -13,7 +13,7 @@ import { MOCK_NEWS } from "../src/server/infra/news";
 import { now } from "../src/server/core/time";
 import { seedHelp } from "./seed-help";
 
-export const DEMO_PASSWORD = "LifeLedger@2026";
+export const DEMO_PASSWORD = "0000"; // demo accounts only: real passwords need 8+ characters with letters and numbers
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 

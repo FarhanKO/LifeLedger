@@ -107,7 +107,7 @@ export function SignupForm({ initialRole, google }: { initialRole: Role; google:
           <Field label="Full name"><input className={input} required minLength={2} value={account.name} onChange={(e) => setAccount({ ...account, name: e.target.value })} autoComplete="name" /></Field>
           <Field label="Email"><input className={input} type="email" required value={account.email} onChange={(e) => setAccount({ ...account, email: e.target.value })} autoComplete="email" /></Field>
           <Field label="Mobile (optional)" hint="11 digits, e.g. 017XXXXXXXX"><input className={input} inputMode="tel" value={account.phone} onChange={(e) => setAccount({ ...account, phone: e.target.value })} autoComplete="tel" /></Field>
-          <Field label="Password" hint="At least 8 characters"><input className={input} type="password" required minLength={8} value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} autoComplete="new-password" /></Field>
+          <Field label="Password" hint="At least 8 characters, with letters and numbers"><input className={input} type="password" required minLength={8} value={account.password} onChange={(e) => setAccount({ ...account, password: e.target.value })} autoComplete="new-password" /></Field>
         </>
       )}
 

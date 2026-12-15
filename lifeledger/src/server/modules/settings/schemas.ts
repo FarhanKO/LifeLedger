@@ -1,5 +1,6 @@
 // Request validation for the Settings screen (zod).
 import { z } from "zod";
+import { newPassword } from "@/server/core/validation";
 import { LANGUAGES, START_PAGES, TEXT_SIZES } from "./rules";
 
 export const profileSchema = z.object({
@@ -14,7 +15,7 @@ export const profileSchema = z.object({
 
 export const passwordSchema = z.object({
   current: z.string().max(72).optional(),
-  next: z.string().min(8, "Use at least 8 characters").max(72),
+  next: newPassword,
 });
 
 export const displaySchema = z.object({
