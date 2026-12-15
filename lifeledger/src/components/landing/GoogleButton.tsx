@@ -3,15 +3,14 @@
 import { ctaClass } from "@/components/landing/Explained";
 import { cx } from "@/components/ui/primitives";
 
-export function GoogleButton({ label = "Continue with Google", hint, id }: { label?: string; hint: string; id: string }) {
+export function GoogleButton({ label = "Continue with Google" }: { label?: string }) {
   return (
     <div>
       {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- an API route, see the note at the top */}
-      <a href="/api/auth/google" aria-describedby={`${id}-hint`} className={cx(ctaClass, "w-full border border-line bg-white text-ink hover:bg-active")}>
+      <a href="/api/auth/google" className={cx(ctaClass, "w-full border border-line bg-white text-ink hover:bg-active")}>
         <GoogleMark />
         {label}
       </a>
-      <p id={`${id}-hint`} className="mt-2.5 text-[13px] leading-5 text-secondary">{hint}</p>
     </div>
   );
 }

@@ -40,7 +40,7 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
 
       {google && (
         <>
-          <GoogleButton id="login-google" hint="Uses your Google account instead of a password. New here? It makes your account too." />
+          <GoogleButton />
           <OrDivider />
         </>
       )}
@@ -55,13 +55,10 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
       <Notice>{error}</Notice>
 
       <div>
-        <button disabled={busy} aria-describedby="login-hint" className={cx(ctaClass, "w-full bg-ink text-white hover:bg-black disabled:opacity-60")}>
+        <button disabled={busy} className={cx(ctaClass, "w-full bg-ink text-white hover:bg-black disabled:opacity-60")}>
           {busy && <Icon name="loader" size={18} className="animate-spin" />}
           {busy ? "Logging in…" : "Log in"}
         </button>
-        <p id="login-hint" className="mt-2.5 text-[13px] leading-5 text-secondary">
-          Opens your dashboard. Counsellors go to their workspace and admins to the admin panel.
-        </p>
       </div>
 
       <p className="text-sm leading-6 text-nav">
@@ -70,7 +67,6 @@ export function LoginForm({ google, initialError }: { google: boolean; initialEr
         <span className="text-secondary">. It takes about two minutes, and no bank details are needed.</span>
       </p>
 
-      <p className="text-xs leading-5 text-muted">Demo accounts are listed at the top of prisma/seed.ts.</p>
     </form>
   );
 }

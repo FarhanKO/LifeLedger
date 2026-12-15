@@ -100,7 +100,7 @@ export function SignupForm({ initialRole, google }: { initialRole: Role; google:
           {/* Google makes USER accounts only: a counsellor's application needs the credentials form below. */}
           {google && !counsellor && (
             <>
-              <GoogleButton id="signup-google" label="Sign up with Google" hint="Uses your Google name and email; no password to remember. Next comes the same short setup." />
+              <GoogleButton label="Sign up with Google" />
               <OrDivider />
             </>
           )}
