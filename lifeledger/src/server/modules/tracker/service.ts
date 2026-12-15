@@ -240,7 +240,8 @@ export async function recordTransaction(userId: string, input: CreateTransaction
   return { transaction: toTransactionDto(result.tx), wallet: toWalletDto(result.updatedWallet) };
 }
 
-export async function listTransactions(userId: string, q: ListTransactionsQuery) {
+/** Newest first; `offset` skips that many (0 when left out), so "Load more" can ask for the next page. */
+export async function listTransactions(userId: string, q: Omit<ListTransactionsQuery, "offset"> & { offset?: number }) {
   const where = {
     userId,
     type: q.type,
@@ -259,8 +260,8 @@ export async function listTransactions(userId: string, q: ListTransactionsQuery)
         ]
       : undefined,
   };
-  const [total, rows] = await Promise.all([repo.countTransactions(where), repo.findTransactions(where, q.limit)]);
-  return { total, count: rows.length, transactions: rows.map(toTransactionDto) };
+  const [total, rows] = await Promise.all([repo.countTransactions(where), repo.findTransactions(where, q.limit, q.offset ?? 0)]);
+  return { total, count: rows.length, offset: q.offset ?? 0, transactions: rows.map(toTransactionDto) };
 }
 
 export async function getTransaction(userId: string, id: string) {

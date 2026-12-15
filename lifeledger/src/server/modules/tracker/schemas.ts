@@ -61,6 +61,7 @@ export const listTransactionsSchema = z.object({
   bucket: bucketEnum.optional(),
   walletId: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0), // skip this many, for "Load more"
 });
 
 export const importCsvSchema = z.object({

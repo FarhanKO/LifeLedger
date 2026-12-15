@@ -10,7 +10,7 @@ import * as debt from "@/server/modules/debt/service";
 import * as emergency from "@/server/modules/emergency/service";
 import * as onboarding from "@/server/modules/onboarding/service";
 import * as tracker from "@/server/modules/tracker/service";
-import { byCategory, bySource, categorySpikes, forecastClosing, healthIndicators, incomeStability, paydayPattern, periodTotals, weekendPattern, type FlowRow } from "./rules";
+import { byCategory, bySource, categorySpikes, forecastClosing, healthIndicators, incomePatterns, incomeStability, paydayPattern, periodTotals, weekendPattern, type FlowRow } from "./rules";
 
 export type Period = "month" | "quarter" | "half";
 const PERIOD_MONTHS: Record<Period, number> = { month: 1, quarter: 3, half: 6 };
@@ -179,6 +179,47 @@ export async function patterns(userId: string) {
         ? "Not enough income history yet."
         : `Your monthly income varies by ${stability.cvPercent}% around its average (${stability.label.toLowerCase()}).${plan?.irregular ? ` Plans use your safe baseline of ${formatBDT(plan.safeBaseline)}.` : ""}`,
     },
+  };
+}
+
+/**
+ * The Income page: up to 12 complete months of the user's own income (from the first month they tracked anything),
+ * the patterns in it and the tips that follow from them (rules.incomePatterns). This month is shown but not used
+ * for the averages, because it is not over yet.
+ */
+export async function incomeAnalysis(userId: string) {
+  const t = today();
+  const thisMonth = monthRange(monthKey(t));
+  const first = addMonths(thisMonth.start, -12, 1);
+  const [rows, plan] = await Promise.all([tracker.flowRows(userId, first, addDays(t, 1)), onboarding.planningInputs(userId)]);
+  const months = Array.from({ length: 13 }, (_, i) => {
+    const s = addMonths(first, i, 1);
+    const inMonth = (rows as FlowRow[]).filter((r) => r.day >= s && r.day < addMonths(s, 1, 1));
+    return { month: monthKey(s), label: fmtMonth(s).slice(0, 3), rows: inMonth, income: periodTotals(inMonth).income, tracked: inMonth.length > 0 };
+  });
+  const start = months.findIndex((m) => m.tracked);
+  const tracked = start === -1 ? [] : months.slice(start); // the last one is this month
+  const complete = tracked.slice(0, -1);
+  const p = incomePatterns({
+    monthly: complete.map((m) => m.income),
+    rows: complete.flatMap((m) => m.rows),
+    thisMonth: tracked.at(-1)?.income ?? 0n,
+    essentials: plan?.essentials ?? 0n,
+    safeBaseline: plan?.irregular ? plan.safeBaseline : null,
+    irregular: plan?.irregular ?? false,
+  });
+  return {
+    months: tracked.map((m) => ({ month: m.month, label: m.label, income: toTaka(m.income) })),
+    completeMonths: p.months,
+    averageText: formatBDT(p.average), average: toTaka(p.average),
+    lowestText: formatBDT(p.lowest), highestText: formatBDT(p.highest),
+    stability: p.stability,
+    trendPct: p.trendPct,
+    top: p.top,
+    arrival: p.arrival,
+    safeBaseline: plan ? toTaka(plan.safeBaseline) : null,
+    essentials: plan ? toTaka(plan.essentials) : null,
+    tips: p.tips,
   };
 }
 

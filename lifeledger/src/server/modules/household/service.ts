@@ -13,7 +13,7 @@ import * as emergency from "@/server/modules/emergency/service";
 import * as goals from "@/server/modules/goals/service";
 import * as onboarding from "@/server/modules/onboarding/service";
 import * as tracker from "@/server/modules/tracker/service";
-import { cashOutOptions, equalPercents, incomePercents, rankChannels, remittanceYield, settleUp, splitByPercent, type FeeRow } from "./rules";
+import { byCurrency, cashOutOptions, equalPercents, incomePercents, rankChannels, receivesRemittance, remittanceYield, settleUp, splitByPercent, type FeeRow } from "./rules";
 
 const ROLE_LABEL: Record<string, string> = { OWNER: "Owner", CONTRIBUTOR: "Contributor", VIEWER: "Viewer" };
 const SPLIT_LABEL: Record<string, string> = { EQUAL: "Split equally", PERCENT: "Custom %", INCOME: "By income" };
@@ -341,13 +341,22 @@ export async function rates() {
   return { day: ymd(t), source: r.source, rates: Object.entries(r.rates).map(([currency, x]) => ({ currency, rate: x / 10_000, text: `৳${(x / 10_000).toFixed(2)}` })) };
 }
 
+/** "USD 1,205.50" from cents. */
+const foreignText = (currency: string, cents: bigint) => `${currency} ${(Number(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+
+/** Show the Remittance part of the Income page? (assessment says "Remittance", or transfers already recorded) */
+export async function getsRemittance(userId: string) {
+  const [answers, transfers] = await Promise.all([onboarding.latestAnswers(userId), prisma.remittance.count({ where: { userId } })]);
+  return receivesRemittance({ sources: answers?.answers.income.sources ?? [], transfers });
+}
+
 export async function remittances(userId: string) {
   const rows = await prisma.remittance.findMany({ where: { userId }, orderBy: { receivedOn: "desc" } });
   const wallets = await tracker.listWallets(userId);
   const list = rows.map((r) => {
     const y = remittanceYield({ foreignCents: r.foreignCents, creditedBdt: r.creditedBdt, fees: r.fees, marketRateX10000: r.marketRateX10000, incentiveCredited: r.incentiveCredited });
     return {
-      id: r.id, currency: r.currency, foreignText: `${r.currency} ${(Number(r.foreignCents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+      id: r.id, currency: r.currency, foreignText: foreignText(r.currency, r.foreignCents),
       channel: r.channel, channelName: r.channelName, dateLabel: fmtDay(r.receivedOn), wallet: wallets.wallets.find((w) => w.id === r.walletId)?.name ?? "—",
       marketRate: r.marketRateX10000 / 10_000, creditedRate: Math.round(y.creditedRate * 100) / 100,
       marketText: formatBDT(y.market), creditedText: formatBDT(r.creditedBdt), feesText: formatBDT(r.fees), spreadText: formatBDT(y.spread),
@@ -360,8 +369,18 @@ export async function remittances(userId: string) {
     return y.spread + r.fees;
   }));
   const totalNet = sumPaisa(list.map((l) => l.net));
+  // One box per currency (USD, EUR, SAR…). "Lost" = exchange-rate spread + fees, before the incentive.
+  const currencies = byCurrency(rows.map((r, i) => {
+    const y = remittanceYield({ foreignCents: r.foreignCents, creditedBdt: r.creditedBdt, fees: r.fees, marketRateX10000: r.marketRateX10000, incentiveCredited: r.incentiveCredited });
+    return { currency: r.currency, foreignCents: r.foreignCents, market: y.market, net: y.net, lost: y.spread + r.fees, yieldPct: list[i].yieldPct, channelName: r.channelName };
+  }));
   return {
     totals: { count: rows.length, netText: formatBDT(totalNet), lostText: formatBDT(lost) },
+    currencies: currencies.map((c) => ({
+      currency: c.currency, count: c.count, foreignText: foreignText(c.currency, c.foreignCents), netText: formatBDT(c.net), lostText: formatBDT(c.lost),
+      avgYield: c.avgYield, yourRate: c.yourRate, marketRate: c.marketRate, bestChannel: c.bestChannel,
+      latest: list.filter((l) => l.currency === c.currency).slice(0, 3).map((l) => ({ id: l.id, foreignText: l.foreignText, channelName: l.channelName, dateLabel: l.dateLabel, netText: l.netText, yieldPct: l.yieldPct })),
+    })),
     ranking: ranking.map((r, i) => ({ ...r, netText: formatBDT(r.net), best: i === 0 })),
     advice: ranking.length > 1
       ? `${ranking[0].channelName} gave you ${Math.round((ranking[0].avgYield - ranking.at(-1)!.avgYield) * 10) / 10}% more than ${ranking.at(-1)!.channelName} on average — prefer it for the next transfer.`

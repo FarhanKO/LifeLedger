@@ -126,6 +126,12 @@ describe("households like you (k-nearest neighbours)", () => {
     expect(peers.map((p) => p.id).sort()).toEqual([1, 2]);
   });
 
+  it("with incomeWeight 0, matches people in the same position whatever they earn", () => {
+    // A Dhaka freelancer earning ৳3,00,000 still gets the two Dhaka freelancers, not the high-paid salaried household.
+    const peers = nearestPeers({ avgIncome: 300000, members: 3, dependants: 2, area: "Dhaka", incomeType: "FREELANCE" }, rows, 2, 0);
+    expect(peers.map((p) => p.id).sort()).toEqual([1, 2]);
+  });
+
   it("median and percentile", () => {
     expect(median([5, 1, 3])).toBe(3);
     expect(median([1, 2, 3, 4])).toBe(2.5);

@@ -185,7 +185,7 @@ export function FeesCard({ fees }: { fees: Fee[] }) {
   return (
     <Card>
       <h2 className="text-lg font-semibold">MFS cash-out fees</h2>
-      <p className="text-xs text-secondary">Used by the cash-out optimizer on the Remittances page</p>
+      <p className="text-xs text-secondary">Used by the cash-out optimizer on the Income &amp; Remittance page</p>
       <div className="mt-3 overflow-x-auto rounded-inner bg-white">
         <table className="w-full min-w-[480px] text-left text-[13px]">
           <thead className="text-xs text-secondary"><tr><th className="px-3 py-2">Provider</th><th className="px-3 py-2">Way</th><th className="px-3 py-2 text-right">Up to</th><th className="px-3 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Fixed</th><th /></tr></thead>

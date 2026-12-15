@@ -1,6 +1,6 @@
 // Cash-Flow Analysis & Financial Health maths (Member 1 · Farhan). Pure functions, unit-tested.
 // Surplus (FR) = income − essentials − discretionary − debt payments; savings and goals come out of the surplus.
-import { percent, roundTo, sumPaisa, type Paisa } from "@/server/core/money";
+import { formatBDT, percent, roundTo, sumPaisa, type Paisa } from "@/server/core/money";
 
 export type FlowRow = { type: "INCOME" | "EXPENSE"; amount: Paisa; bucket: string | null; category: string; day: Date };
 
@@ -112,4 +112,77 @@ export function healthIndicators(x: { income: Paisa; essentials: Paisa; saved: P
     dti: percent(x.installments, x.safeIncome),
     adherence: x.lines ? Math.round((x.linesWithin / x.lines) * 100) : null,
   };
+}
+
+// ── Income analysis (the Income page) ──
+
+export type IncomeTip = { key: string; tone: "green" | "amber" | "red" | "blue"; title: string; text: string };
+
+/** "1st–10th", "11th–20th" or "21st–end": the part of the month a day falls in. */
+const WINDOWS = ["the first ten days", "the middle of the month", "the last ten days"] as const;
+const windowOf = (day: Date) => (day.getUTCDate() <= 10 ? 0 : day.getUTCDate() <= 20 ? 1 : 2);
+
+/**
+ * Patterns in the user's own income and what to do about them.
+ * monthly  = income of each complete month, oldest first (from the first month the user tracked).
+ * rows     = the income transactions of those months (for the main source and when money arrives).
+ * thisMonth = income so far this month; essentials = the monthly essentials from onboarding.
+ * Every tip is a fixed rule with its numbers filled in; the AI never invents one.
+ */
+export function incomePatterns(x: { monthly: Paisa[]; rows: FlowRow[]; thisMonth: Paisa; essentials: Paisa; safeBaseline: Paisa | null; irregular: boolean }) {
+  const n = x.monthly.length;
+  const average = n ? sumPaisa(x.monthly) / BigInt(n) : 0n;
+  const lowest = n ? x.monthly.reduce((a, b) => (b < a ? b : a)) : 0n;
+  const highest = n ? x.monthly.reduce((a, b) => (b > a ? b : a)) : 0n;
+  const stability = incomeStability(x.monthly);
+
+  // Trend: the latest half of the months against the half before it (up to 3 + 3 months; needs 4 or more).
+  const half = Math.min(3, Math.floor(n / 2));
+  const avgOf = (ps: Paisa[]) => Number(sumPaisa(ps)) / Math.max(1, ps.length);
+  const before = avgOf(x.monthly.slice(n - 2 * half, n - half));
+  const trendPct = n >= 4 && before > 0 ? Math.round(((avgOf(x.monthly.slice(n - half)) - before) / before) * 100) : null;
+
+  // The main source and its share of everything earned.
+  const income = x.rows.filter((r) => r.type === "INCOME" && !OTHER_INFLOWS.includes(r.category));
+  const total = sumPaisa(income.map((r) => r.amount));
+  const sources = bySource(x.rows);
+  const top = sources[0] && total > 0n ? { source: sources[0].source, share: percent(sources[0].amount, total) } : null;
+
+  // When in the month the money arrives: the window holding most of it, if it holds 60% or more.
+  const perWindow = [0, 1, 2].map((w) => sumPaisa(income.filter((r) => windowOf(r.day) === w).map((r) => r.amount)));
+  const mainWindow = perWindow.indexOf(perWindow.reduce((a, b) => (b > a ? b : a)));
+  const arrival = total > 0n && percent(perWindow[mainWindow], total) >= 60 ? { window: WINDOWS[mainWindow], share: percent(perWindow[mainWindow], total) } : null;
+
+  const shortMonths = x.essentials > 0n ? x.monthly.filter((m) => m < x.essentials).length : 0;
+
+  const tips: IncomeTip[] = [];
+  if (shortMonths > 0) {
+    tips.push({ key: "short", tone: "red", title: "Some months did not cover your essentials", text: `${shortMonths} of your last ${n} months brought in less than your ${formatBDT(x.essentials)} of essentials. Keep at least one month of essentials in the emergency fund for those months.` });
+  }
+  if (trendPct !== null && trendPct <= -10) {
+    tips.push({ key: "falling", tone: "red", title: `Income is down ${Math.abs(trendPct)}%`, text: `Your last ${half} months averaged ${Math.abs(trendPct)}% less than the ${half} before. Hold back on new commitments until it recovers.` });
+  } else if (trendPct !== null && trendPct >= 10) {
+    const rise = BigInt(Math.round((avgOf(x.monthly.slice(n - half)) - before) / 2));
+    tips.push({ key: "rising", tone: "green", title: `Income is up ${trendPct}%`, text: `Your last ${half} months averaged ${trendPct}% more than the ${half} before. Saving half of the rise — about ${formatBDT(rise)} a month — keeps your spending from growing with it.` });
+  }
+  if (top && top.share >= 70 && n >= 2) {
+    tips.push({ key: "one-source", tone: "amber", title: "One source pays most of it", text: `${top.source} brought ${top.share}% of what you earned. Losing it would hit hard; a second client or source would make your income safer.` });
+  }
+  // Shown when income swings 15% or more, or for anyone onboarding marked as irregular (freelance, business).
+  if (stability.cvPercent !== null && (stability.cvPercent >= 15 || x.irregular)) {
+    const extra = x.safeBaseline !== null && x.thisMonth > x.safeBaseline ? x.thisMonth - x.safeBaseline : 0n;
+    const base = x.safeBaseline ?? lowest;
+    tips.push({
+      key: "swings", tone: "blue", title: "Plan on your low months",
+      text: `Your income swings ${stability.cvPercent}% around its ${formatBDT(average)} average. Budget on ${formatBDT(base)} and move what comes in above it into savings${extra > 0n ? ` — ${formatBDT(extra)} this month` : ""}.`,
+    });
+  }
+  if (arrival) {
+    tips.push({ key: "arrival", tone: "blue", title: `Money arrives in ${arrival.window}`, text: `${arrival.share}% of your income lands in ${arrival.window}. Set bill payments and savings transfers for the days right after it.` });
+  }
+  if (!tips.length && n > 0) {
+    tips.push({ key: "steady", tone: "green", title: "Steady income", text: `Your income is steady and covers your essentials. Keep putting part of every month into savings.` });
+  }
+
+  return { months: n, average, lowest, highest, stability, trendPct, top, arrival, shortMonths, tips };
 }

@@ -235,13 +235,16 @@ function peerVector(p: PeerProfile) {
   ];
 }
 
-/** The k most similar households (distance on inputs rescaled to spread 1, income counted double). */
-export function nearestPeers<T extends PeerRow>(me: PeerProfile, rows: T[], k = 40): T[] {
+/**
+ * The k most similar households (distance on inputs rescaled to spread 1, income counted double).
+ * incomeWeight 0 matches on household and work only, for comparing income itself ("people in your position").
+ */
+export function nearestPeers<T extends PeerRow>(me: PeerProfile, rows: T[], k = 40, incomeWeight = 2): T[] {
   const vecs = rows.map(peerVector);
   const d = vecs[0]?.length ?? 0;
   const mu = Array.from({ length: d }, (_, j) => mean(vecs.map((v) => v[j])));
   const sd = Array.from({ length: d }, (_, j) => Math.sqrt(mean(vecs.map((v) => (v[j] - mu[j]) ** 2))) || 1);
-  const weight = [2, 1, 1, 1, 1, 1, 1, 1, 1];
+  const weight = [incomeWeight, 1, 1, 1, 1, 1, 1, 1, 1];
   const mine = peerVector(me);
   const dist = (v: number[]) => Math.sqrt(v.reduce((a, x, j) => a + weight[j] * ((x - mine[j]) / sd[j]) ** 2, 0));
   return rows.map((r, i) => ({ r, d: dist(vecs[i]) })).sort((a, b) => a.d - b.d).slice(0, k).map((x) => x.r);

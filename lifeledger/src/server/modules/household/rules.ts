@@ -75,6 +75,40 @@ export function rankChannels(rows: { channelName: string; yieldPct: number; net:
     .sort((a, b) => b.avgYield - a.avgYield);
 }
 
+/**
+ * Does this user get money from abroad? Yes if they ticked "Remittance" as an income source in the
+ * assessment, or already recorded a transfer. Everyone else sees only the Income part of the page.
+ */
+export function receivesRemittance(x: { sources: string[]; transfers: number }): boolean {
+  return x.sources.includes("Remittance") || x.transfers > 0;
+}
+
+export type CurrencyTransfer = { currency: string; foreignCents: bigint; market: Paisa; net: Paisa; lost: Paisa; yieldPct: number; channelName: string };
+
+/**
+ * One box per currency: how much arrived in that currency, what it became in taka and at what rate.
+ * Rates are BDT per unit: net ÷ foreign amount (what you really got) vs market ÷ foreign amount.
+ * The best channel is the one with the highest average yield for that currency. Largest total first.
+ */
+export function byCurrency(rows: CurrencyTransfer[]) {
+  const groups = new Map<string, CurrencyTransfer[]>();
+  for (const r of rows) groups.set(r.currency, [...(groups.get(r.currency) ?? []), r]);
+  return [...groups.entries()]
+    .map(([currency, list]) => {
+      const foreignCents = list.reduce((a, r) => a + r.foreignCents, 0n);
+      const net = sumPaisa(list.map((r) => r.net));
+      const market = sumPaisa(list.map((r) => r.market));
+      const avgYield = Math.round((list.reduce((a, r) => a + r.yieldPct, 0) / list.length) * 10) / 10;
+      return {
+        currency, count: list.length, foreignCents, net, market, lost: sumPaisa(list.map((r) => r.lost)), avgYield,
+        yourRate: foreignCents > 0n ? Math.round((Number(net) / Number(foreignCents)) * 100) / 100 : 0,
+        marketRate: foreignCents > 0n ? Math.round((Number(market) / Number(foreignCents)) * 100) / 100 : 0,
+        bestChannel: rankChannels(list)[0]?.channelName ?? null,
+      };
+    })
+    .sort((a, b) => Number(b.net - a.net));
+}
+
 // ── MFS cash-out optimizer ──
 
 export type FeeRow = { provider: string; method: string; upTo: Paisa | null; rateBps: number; fixed: Paisa };

@@ -197,3 +197,45 @@ export async function insight(userId: string) {
 }
 
 export type MlInsight = Awaited<ReturnType<typeof insight>>;
+
+const TYPE_NAME: Record<string, string> = { SALARY: "salaried", FREELANCE: "freelance", BUSINESS: "business", STUDENT: "student" };
+
+/**
+ * Income against "people in your position": the 40 households in the dataset closest in household size,
+ * dependants, area and type of work, chosen without looking at income (incomeWeight 0), so the comparison is fair.
+ * For each of the user's months it gives those households' median income that month; the dataset ends in
+ * October 2026, so a later month uses the same month a year earlier (seasons like Eid stay in place).
+ */
+export async function incomePeers(userId: string, months: { month: string; label: string; income: number }[], average: number) {
+  const [answers, plan, rows] = await Promise.all([onboarding.latestAnswers(userId), onboarding.planningInputs(userId), repo.peerRows()]);
+  if (!rows.length || !months.length) return null;
+  const dependants = plan?.dependents ?? 0;
+  const married = answers?.answers.household.marital === "Married" ? 1 : 0;
+  const area = areaOf(answers?.answers.housing.city);
+  const incomeType = plan?.incomeType ?? "SALARY";
+  const peers = nearestPeers({ avgIncome: 0, members: 1 + married + dependants, dependants, area, incomeType }, rows, 40, 0);
+  const history = await repo.peerMonthlyIncome(peers.map((p) => p.id));
+  const known = new Set(history.map((h) => h.month));
+  const medianIn = (month: string) => {
+    let m = month;
+    while (!known.has(m) && m > "2000-01") m = addMonthKey(m, -12);
+    return Math.round(median(history.filter((h) => h.month === m).map((h) => h.income)));
+  };
+  const typical = Math.round(median(peers.map((p) => p.avgIncome)));
+  const percentile = percentileOf(average, peers.map((p) => p.avgIncome));
+  const who = `${peers.length} ${TYPE_NAME[incomeType] ?? ""} households in ${area === "Other city" ? "other cities" : area} with ${1 + married + dependants} member${married + dependants ? "s" : ""}`;
+  return {
+    count: peers.length,
+    who,
+    typical, typicalText: bdt(typical),
+    percentile,
+    chart: months.map((m) => ({ x: m.label, you: m.income, peers: medianIn(m.month) })),
+    tip: {
+      key: "peers",
+      tone: percentile < 25 ? ("amber" as const) : percentile >= 75 ? ("green" as const) : ("blue" as const),
+      title: percentile < 25 ? "Below people in your position" : percentile >= 75 ? "Ahead of people in your position" : "In line with people in your position",
+      text: `A typical month for ${who} is ${bdt(typical)}; your ${bdt(average)} average is more than ${percentile}% of them.${percentile < 25 ? " Raising your rate or adding a second source would close the gap." : ""}`,
+    },
+    source: SOURCE,
+  };
+}

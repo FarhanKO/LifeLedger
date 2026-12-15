@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPaisa } from "@/server/core/money";
-import { categorySpikes, forecastClosing, incomeStability, periodTotals, weekendPattern, type FlowRow } from "./rules";
+import { categorySpikes, forecastClosing, incomePatterns, incomeStability, periodTotals, weekendPattern, type FlowRow } from "./rules";
 
 const tk = (n: number) => toPaisa(n);
 const d = (y: number, m: number, day: number) => new Date(Date.UTC(y, m - 1, day));
@@ -55,5 +55,47 @@ describe("patterns", () => {
     const f = forecastClosing({ wallets: tk(27110), incomeExpected: 0n, billsDue: tk(9000), variableSpent: tk(9000), daysGone: 9, daysLeft: 21 });
     expect(f.pace).toBe(tk(1000));
     expect(f.closing).toBe(tk(27110 - 9000 - 21000));
+  });
+});
+
+describe("income patterns (Income page)", () => {
+  // Rafi: Aug 45,000 · Sep 61,200 · Oct 52,800, all freelance, paid in the first ten days.
+  const rafi = [
+    row("INCOME", 45000, null, "Freelance income", d(2026, 8, 3)),
+    row("INCOME", 61200, null, "Freelance income", d(2026, 9, 5)),
+    row("INCOME", 52800, null, "Freelance income", d(2026, 10, 8)),
+  ];
+  const base = { monthly: [tk(45000), tk(61200), tk(52800)], rows: rafi, thisMonth: tk(57400), essentials: tk(25000), safeBaseline: tk(45000), irregular: true };
+
+  it("averages the complete months and finds the main source and when money arrives", () => {
+    const p = incomePatterns(base);
+    expect(p.average).toBe(tk(53000));
+    expect(p.lowest).toBe(tk(45000));
+    expect(p.top).toEqual({ source: "Freelance income", share: 100 });
+    expect(p.arrival?.share).toBe(100);
+    expect(p.trendPct).toBeNull(); // 3 months are not enough for a trend
+  });
+
+  it("gives the swing tip with what came in above the safe baseline", () => {
+    const swing = incomePatterns(base).tips.find((t) => t.key === "swings");
+    expect(swing?.text).toContain("৳45,000");
+    expect(swing?.text).toContain("৳12,400 this month"); // 57,400 − 45,000
+    expect(incomePatterns(base).tips.map((t) => t.key)).toEqual(["one-source", "swings", "arrival"]);
+  });
+
+  it("flags falling income and months below essentials", () => {
+    const p = incomePatterns({ ...base, monthly: [tk(40000), tk(40000), tk(30000), tk(20000)], essentials: tk(25000) });
+    expect(p.trendPct).toBe(-37); // last 2 months avg 25,000 vs 40,000 before: −37.5%, rounded
+    expect(p.shortMonths).toBe(1);
+    expect(p.tips[0].key).toBe("short");
+    expect(p.tips[1].key).toBe("falling");
+  });
+
+  it("says income is steady when nothing stands out", () => {
+    // Half on the 25th, half on the 5th: no main source, no main arrival window, no swings.
+    const salary = [1, 2, 3, 4].map((m) => row("INCOME", 30000, null, "Salary", d(2026, m, 25)));
+    const other = [1, 2, 3, 4].map((m) => row("INCOME", 30000, null, "Tuition", d(2026, m, 5)));
+    const p = incomePatterns({ monthly: [tk(60000), tk(60000), tk(60000), tk(60000)], rows: [...salary, ...other], thisMonth: 0n, essentials: tk(25000), safeBaseline: null, irregular: false });
+    expect(p.tips.map((t) => t.key)).toEqual(["steady"]);
   });
 });

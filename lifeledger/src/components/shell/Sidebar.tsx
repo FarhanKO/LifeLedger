@@ -22,12 +22,12 @@ const GROUPS = [
     title: "Money",
     items: [
       { href: "/transactions", label: "Transactions", icon: "arrow-left-right" },
+      { href: "/income", label: "Income", icon: "banknote" }, // "Income & Remittance" for people who get money from abroad
       { href: "/bills", label: "Bills & Calendar", icon: "calendar" },
       { href: "/budget", label: "Budget", icon: "chart-pie" },
       { href: "/goals", label: "Goals", icon: "target" },
       { href: "/debts", label: "Debts & IOUs", icon: "hand-coins" },
       { href: "/household", label: "Household", icon: "house" },
-      { href: "/remittances", label: "Remittances", icon: "send" },
     ],
   },
   {
@@ -105,11 +105,12 @@ function Pending() {
   return pending ? <Icon name="loader" size={15} className="animate-spin text-secondary" /> : null;
 }
 
-export function Sidebar({ user, lang = "en" }: { user: { name: string; lifeStage: string | null; role: string }; lang?: Lang }) {
+export function Sidebar({ user, lang = "en", remittance = false }: { user: { name: string; lifeStage: string | null; role: string }; lang?: Lang; remittance?: boolean }) {
   const pathname = usePathname();
   const t = (text: string) => navLabel(text, lang); // Settings → Display & language
   const router = useRouter();
-  const groups = ROLE_GROUPS[user.role] ?? GROUPS;
+  // The Income item is called "Income & Remittance" for people who get money from abroad.
+  const groups = ROLE_GROUPS[user.role] ?? GROUPS.map((g) => ({ ...g, items: g.items.map((i) => (i.href === "/income" && remittance ? { ...i, label: "Income & Remittance" } : i)) }));
   const tabs = ROLE_GROUPS[user.role]?.[0].items ?? MOBILE_TABS;
   const [drawer, setDrawer] = useState(false);
   const [closing, setClosing] = useState(false); // the "More" sheet slides down before it is removed

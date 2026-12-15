@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toPaisa } from "@/server/core/money";
-import { cashOutOptions, equalPercents, incomePercents, rankChannels, remittanceYield, settleUp, splitByPercent, withdrawalFee } from "./rules";
+import { byCurrency, cashOutOptions, equalPercents, incomePercents, rankChannels, receivesRemittance, remittanceYield, settleUp, splitByPercent, withdrawalFee } from "./rules";
 
 const tk = (n: number) => toPaisa(n);
 
@@ -38,6 +38,31 @@ describe("remittance yield", () => {
     const r = rankChannels([{ channelName: "Payoneer", yieldPct: 97.6, net: 1n }, { channelName: "Wise", yieldPct: 101.2, net: 1n }, { channelName: "Payoneer", yieldPct: 96.4, net: 1n }]);
     expect(r.map((x) => x.channelName)).toEqual(["Wise", "Payoneer"]);
     expect(r[1].avgYield).toBe(97);
+  });
+});
+
+describe("remittance by currency", () => {
+  it("shows the remittance part only to people who get money from abroad", () => {
+    expect(receivesRemittance({ sources: ["Salary", "Remittance"], transfers: 0 })).toBe(true); // ticked in the assessment
+    expect(receivesRemittance({ sources: [], transfers: 2 })).toBe(true); // already recorded transfers
+    expect(receivesRemittance({ sources: ["Tuition / part-time"], transfers: 0 })).toBe(false); // e.g. a student
+  });
+
+  it("makes one box per currency, largest first, with the rate you got vs the market", () => {
+    const usd = (dollars: number, net: number, channelName: string, yieldPct: number) => ({ currency: "USD", foreignCents: BigInt(dollars * 100), market: tk(dollars * 122.5), net: tk(net), lost: tk(dollars * 122.5 - net), yieldPct, channelName });
+    const boxes = byCurrency([
+      usd(100, 12000, "Payoneer", 98),
+      { currency: "EUR", foreignCents: 5000n, market: tk(6650), net: tk(6500), lost: tk(150), yieldPct: 97.7, channelName: "Wise" },
+      usd(200, 24500, "Wise", 100),
+    ]);
+    expect(boxes.map((b) => b.currency)).toEqual(["USD", "EUR"]); // ৳36,500 before ৳6,500
+    expect(boxes[0]).toMatchObject({ count: 2, foreignCents: 30000n, net: tk(36500), yourRate: 121.67, marketRate: 122.5, avgYield: 99, bestChannel: "Wise" });
+    expect(boxes[1]).toMatchObject({ count: 1, yourRate: 130, marketRate: 133, bestChannel: "Wise" });
+  });
+
+  it("gives a single box when there is only one currency", () => {
+    expect(byCurrency([{ currency: "SAR", foreignCents: 100000n, market: tk(32600), net: tk(32000), lost: tk(600), yieldPct: 98.2, channelName: "Bank" }])).toHaveLength(1);
+    expect(byCurrency([])).toEqual([]);
   });
 });
 

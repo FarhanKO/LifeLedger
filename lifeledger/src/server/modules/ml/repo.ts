@@ -44,6 +44,12 @@ export async function peerRows() {
   return rows.map((r) => ({ ...r, avgIncome: taka(r.avgIncome) }));
 }
 
+/** Monthly income (taka) of the given households, for the "people in your position" income chart. */
+export async function peerMonthlyIncome(householdIds: number[]) {
+  const rows = await prisma.mlHouseholdMonth.findMany({ where: { householdId: { in: householdIds } }, select: { month: true, income: true } });
+  return rows.map((r) => ({ month: r.month, income: taka(r.income) }));
+}
+
 export async function datasetSize() {
   const [households, months] = await Promise.all([prisma.mlHousehold.count(), prisma.mlHouseholdMonth.count()]);
   return { households, months };

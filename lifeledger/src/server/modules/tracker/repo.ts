@@ -36,8 +36,8 @@ export const findRules = (userId: string) =>
 
 export const findRule = (userId: string, id: string) => prisma.categoryRule.findFirst({ where: { id, userId } });
 
-export const findTransactions = (where: Prisma.TransactionWhereInput, take: number) =>
-  prisma.transaction.findMany({ where, include: txInclude, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }], take });
+export const findTransactions = (where: Prisma.TransactionWhereInput, take: number, skip = 0) =>
+  prisma.transaction.findMany({ where, include: txInclude, orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }], take, skip });
 
 export const countTransactions = (where: Prisma.TransactionWhereInput) => prisma.transaction.count({ where });
 
