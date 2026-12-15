@@ -44,6 +44,7 @@ next-env.d.ts
 
 # local Postgres cluster
 /.pgdata
+/postgres.log
 !.env.example
 
 # local tool config

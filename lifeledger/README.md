@@ -50,8 +50,10 @@ docker run -d --name lifeledger-db -e POSTGRES_USER=lifeledger -e POSTGRES_PASSW
 or, on this machine, the local cluster in `.pgdata` (made with the installed PostgreSQL 18):
 
 ```bash
-"/c/Program Files/PostgreSQL/18/bin/pg_ctl.exe" -D .pgdata -o "-p 5433" -l .pgdata/server.log start
+"/c/Program Files/PostgreSQL/18/bin/pg_ctl.exe" -D .pgdata -o "-p 5433" -l postgres.log start
 ```
+
+You rarely need that by hand: `npm run dev` first runs `npm run db:start` (`scripts/db-start.mjs`), which starts the `.pgdata` cluster if it is down (set `PG_BIN` if PostgreSQL is not in `C:\Program Files\PostgreSQL\18\bin`). To start it at Windows log-in as well, run once: `powershell -ExecutionPolicy Bypass -File scripts\install-db-autostart.ps1` (adds "LifeLedger database" to your Startup folder; delete it from `shell:startup` to undo).
 
 Copy `.env.example` to `.env` (set `DATABASE_URL`), then:
 
