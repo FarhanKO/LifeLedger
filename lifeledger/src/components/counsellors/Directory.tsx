@@ -3,6 +3,7 @@
 // Every filter change calls GET /api/counsellors; the panel books through POST /api/bookings.
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandChevron, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
@@ -124,9 +125,10 @@ export function Directory({ initial, initialProfile, initialSelected, days, toda
   );
 }
 
+// Name, rating, fee and Book stay in view; topics, languages and the next open slot open on hover or click.
 function CounsellorTile({ c, selected, onBook, onView }: { c: CounsellorCard; selected: boolean; onBook: () => void; onView: () => void }) {
   return (
-    <Card className={cx("flex flex-col", selected && "ring-2 ring-ink")}>
+    <ExpandCard hover className={cx("flex flex-col", selected && "ring-2 ring-ink")}>
       <button onClick={onView} className="flex items-start gap-3 text-left" title="View profile and reviews">
         <span className={cx("grid size-11 shrink-0 place-items-center rounded-full text-sm font-semibold", AVATAR[c.tone])}>{c.initials}</span>
         <span className="min-w-0">
@@ -134,17 +136,20 @@ function CounsellorTile({ c, selected, onBook, onView }: { c: CounsellorCard; se
           <span className="block truncate text-xs text-secondary">{c.credential} · {c.experienceYears} yrs</span>
         </span>
       </button>
-      <div className="mt-3 flex flex-wrap gap-1.5">{c.specializations.map((s) => <Chip key={s}>{s}</Chip>)}</div>
       <p className="mt-3 flex flex-wrap items-center gap-3 text-xs text-secondary">
         <span className="flex items-center gap-1"><Icon name="star" size={14} className="fill-amber text-amber" /><b className="text-primary">{c.rating}</b> ({c.reviews} reviews)</span>
-        <span className="flex items-center gap-1"><Icon name="languages" size={14} />{c.languages}</span>
+        <WhenOpen inline className="flex items-center gap-1"><Icon name="languages" size={14} />{c.languages}</WhenOpen>
+        <ExpandChevron label="topics and next slot" className="ml-auto" />
       </p>
-      <p className="mt-3 flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-xs"><Icon name="clock" size={14} className="text-green" />Next open slot: {c.nextSlot}</p>
+      <WhenOpen>
+        <div className="mt-3 flex flex-wrap gap-1.5">{c.specializations.map((s) => <Chip key={s}>{s}</Chip>)}</div>
+        <p className="mt-3 flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-xs"><Icon name="clock" size={14} className="text-green" />Next open slot: {c.nextSlot}</p>
+      </WhenOpen>
       <div className="mt-auto flex items-center justify-between pt-3">
         <p><b className="num text-lg">{c.feeText}</b> <span className="text-xs text-secondary">/ session</span></p>
         {selected ? <Button variant="primary" icon="check" onClick={onBook}>Selected</Button> : <Button onClick={onBook}>Book</Button>}
       </div>
-    </Card>
+    </ExpandCard>
   );
 }
 

@@ -5,6 +5,7 @@ import type { Goal, GoalContribution } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, percent, sumPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addMonths, dhakaDay, fmtDay, fmtMonth, now, parseYmd, today, ymd } from "@/server/core/time";
+import { emit } from "@/server/infra/events";
 import { prisma } from "@/server/infra/db";
 import * as budget from "@/server/modules/budget/service";
 import * as debt from "@/server/modules/debt/service";
@@ -139,6 +140,7 @@ export async function create(userId: string, input: { name: string; kind: string
       priority: input.priority, openingSaved: input.openingSaved ?? 0n, lifeEventId: input.lifeEventId, createdAt: now(),
     },
   });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { id: g.id, name: g.name };
 }
 
@@ -152,6 +154,7 @@ export async function update(userId: string, id: string, patch: { name?: string;
       targetDate: patch.targetDate ? parseYmd(patch.targetDate) : undefined, priority: patch.priority,
     },
   });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { id };
 }
 
@@ -163,6 +166,7 @@ export async function remove(userId: string, id: string) {
     prisma.goalContribution.deleteMany({ where: { goalId: id } }),
     prisma.goal.delete({ where: { id } }),
   ]);
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { deleted: id, name: g.name };
 }
 
@@ -185,6 +189,7 @@ export async function contribute(userId: string, id: string, input: { amount: Pa
   const after = before + input.amount;
   const was = milestones(before, g.target).filter((m) => m.reached).length;
   const reached = milestones(after, g.target).filter((m) => m.reached);
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   const celebrate = reached.length > was ? (reached.at(-1)!.percent === 100 ? `You reached your ${g.name} goal!` : `Milestone: ${reached.at(-1)!.percent}% of ${g.name} saved!`) : null;
   return { goalId: g.id, savedText: formatBDT(after), percent: Math.min(100, percent(after, g.target)), celebrate, transaction: recorded.transaction, wallet: recorded.wallet };
 }

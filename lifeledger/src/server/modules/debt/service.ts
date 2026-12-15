@@ -5,6 +5,7 @@ import type { Debt, DebtPayment, IouContact, IouLoan, IouPayment } from "@/gener
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, percent, roundTo, sumPaisa, toPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addMonths, daysBetween, fmtDay, fmtMonth, now, parseYmd, today, ymd } from "@/server/core/time";
+import { emit } from "@/server/infra/events";
 import { prisma } from "@/server/infra/db";
 import * as bills from "@/server/modules/bills/service";
 import * as onboarding from "@/server/modules/onboarding/service";
@@ -448,6 +449,7 @@ export async function createLoan(userId: string, input: CreateLoanInput) {
     );
     await prisma.iouLoan.update({ where: { id: loan.id }, data: { transactionId: recorded.transaction.id } });
   }
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   const warning = check && input.amount > toPaisa(check.limit.toFixed(2)) ? `This is more than the ${check.limitText} that is safe to lend right now.` : null;
   return { loan: toLoanDto((await prisma.iouLoan.findUniqueOrThrow({ where: { id: loan.id }, include: { payments: true, contact: true } }))), warning, safeToLend: check };
 }
@@ -475,6 +477,7 @@ export async function repay(userId: string, loanId: string, input: { amount: Pai
   await prisma.iouPayment.create({ data: { loanId, amount: input.amount, paidOn, transactionId } });
   const settled = input.amount === left;
   if (settled) await prisma.iouLoan.update({ where: { id: loanId }, data: { settledOn: paidOn } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   const fresh = await prisma.iouLoan.findUniqueOrThrow({ where: { id: loanId }, include: { payments: { orderBy: { paidOn: "asc" } }, contact: true } });
   return { loan: toLoanDto(fresh), settled };
 }
@@ -484,6 +487,7 @@ export async function deleteLoan(userId: string, loanId: string) {
   const loan = await prisma.iouLoan.findFirst({ where: { id: loanId, userId }, include: { contact: true } });
   if (!loan) throw notFound("Loan");
   await prisma.iouLoan.delete({ where: { id: loanId } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { deleted: loanId, contact: loan.contact.name };
 }
 

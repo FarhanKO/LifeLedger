@@ -27,18 +27,24 @@ const AREA_LABEL: Record<string, string> = { DHAKA_CTG: "Dhaka / Chattogram", OT
 
 export function TaxYearCard({ years }: { years: Year[] }) {
   const [id, setId] = useState(years.find((y) => y.active)?.id ?? years[0]?.id);
+  const { run, busy, error } = useAction();
   const year = years.find((y) => y.id === id);
   if (!year) return <Card><p className="text-sm text-secondary">No tax years yet.</p></Card>;
+  // years come newest first; the next one starts the July after the newest.
+  const next = Number(years[0].label.slice(0, 4)) + 1;
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Tax year rules</h2>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {years.map((y) => (
             <button key={y.id} onClick={() => setId(y.id)} className={cx("rounded-full px-3 py-1.5 text-xs font-semibold", y.id === id ? "bg-ink text-white" : "bg-white text-nav")}>FY {y.label}{y.active && " · active"}</button>
           ))}
+          <Button size="sm" icon="plus" disabled={busy} onClick={() => run(() => api("/api/admin/tax/years", { method: "POST" }))}>Add FY {next}-{String((next + 1) % 100).padStart(2, "0")}</Button>
         </div>
       </div>
+      <p className="mt-1 text-xs text-secondary">A new year starts as a copy of the newest one: change what the Finance Act changed. Planners use the year that matches today&apos;s date (July–June).</p>
+      <Notice className="mt-2">{error}</Notice>
       <YearForm key={year.id} year={year} />
     </Card>
   );
@@ -49,6 +55,7 @@ function YearForm({ year }: { year: Year }) {
   const [minimumTax, setMinimumTax] = useState(year.minimumTax as Record<string, number>);
   const [slabs, setSlabs] = useState(year.slabs as Slab[]);
   const [rest, setRest] = useState({ salaryExemptCap: String(year.salaryExemptCap), rebateIncomePct: String(year.rebateIncomePct), rebateInvestPct: String(year.rebateInvestPct), rebateCap: String(year.rebateCap), inflationPct: String(year.inflationPct) });
+  const [freelanceExempt, setFreelanceExempt] = useState(year.freelanceExempt);
   const [saved, setSaved] = useState("");
   const { run, busy, error } = useAction();
 
@@ -56,7 +63,7 @@ function YearForm({ year }: { year: Year }) {
     setSaved("");
     const body = {
       taxFree, minimumTax, slabs, salaryExemptCap: rest.salaryExemptCap, rebateCap: rest.rebateCap,
-      rebateIncomePct: Number(rest.rebateIncomePct), rebateInvestPct: Number(rest.rebateInvestPct), inflationPct: Number(rest.inflationPct),
+      rebateIncomePct: Number(rest.rebateIncomePct), rebateInvestPct: Number(rest.rebateInvestPct), inflationPct: Number(rest.inflationPct), freelanceExempt,
     };
     run(() => api(`/api/admin/tax/years/${year.id}`, { method: "PATCH", body }), () => setSaved("Saved — every tax estimate now uses these rules."));
   }
@@ -101,6 +108,10 @@ function YearForm({ year }: { year: Year }) {
         <Field label="Rebate cap (৳)"><input className={small} value={rest.rebateCap} onChange={(e) => setRest({ ...rest, rebateCap: e.target.value })} /></Field>
         <Field label="Inflation (%)"><input className={small} type="number" value={rest.inflationPct} onChange={(e) => setRest({ ...rest, inflationPct: e.target.value })} /></Field>
       </div>
+      <label className="flex items-start gap-2.5 rounded-inner bg-white p-4 text-[13px]">
+        <input type="checkbox" className="mt-0.5 size-4 accent-ink" checked={freelanceExempt} onChange={(e) => setFreelanceExempt(e.target.checked)} />
+        <span><b className="block font-semibold">Freelance income can be tax-free this year</b><span className="text-secondary">Individual income from IT-enabled services, received through a bank. Users who qualify claim it on their tax profile.</span></span>
+      </label>
       <Notice>{error}</Notice>
       <Notice tone="green">{saved}</Notice>
       <div className="flex flex-wrap gap-2">

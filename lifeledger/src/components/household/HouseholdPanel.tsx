@@ -3,6 +3,7 @@
 // a shared budget, shared goals and per-member privacy. Every share lands in each member's own tracker.
 import { useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, Empty, Notice, Progress, cx, type Tone } from "@/components/ui/primitives";
@@ -281,16 +282,20 @@ export function SharedGoalsCard({ h, wallets }: { h: Household; wallets: Wallet[
       <div className="mt-3 space-y-3">
         {h.goals.length === 0 && <p className="text-sm text-secondary">Save together — Eid shopping, a family trip, Hajj for the parents.</p>}
         {h.goals.map((g) => (
-          <div key={g.id} className="rounded-inner bg-white p-4">
-            <div className="flex items-center justify-between gap-2 text-sm"><b>{g.name}</b><span className="text-xs text-secondary">by {g.dateLabel}</span></div>
+          // Name, progress and buttons stay in view; the date and who added what open on hover or click.
+          <ExpandCard key={g.id} as="div" bare hover className="rounded-inner bg-white p-4">
+            <div className="flex items-center justify-between gap-2 text-sm"><b>{g.name}</b><span className="text-xs text-secondary">{g.percent}%</span></div>
             <p className="mt-1 text-sm"><b className="num">{g.savedText}</b><span className="text-secondary"> of {g.targetText}</span></p>
             <Progress value={g.percent} className="mt-2 !bg-card" barClass="bg-violet" />
-            <p className="mt-2 text-xs text-secondary">{g.byMember.map((m) => `${m.name} ${m.amountText}`).join(" · ")}</p>
+            <WhenOpen>
+              <p className="mt-2 text-xs text-nav">Target date: {g.dateLabel}</p>
+              <p className="mt-1 text-xs text-secondary">{g.byMember.map((m) => `${m.name} ${m.amountText}`).join(" · ")}</p>
+            </WhenOpen>
             <div className="mt-3 flex gap-2">
               {h.me.canEdit && <Button size="sm" variant="primary" icon="plus" onClick={() => setGiving(g.id)}>Add money</Button>}
               {h.me.isOwner && <Button size="sm" variant="ghost" icon="trash" className="text-red" onClick={() => confirm(`Delete ${g.name}?`) && run(() => api(`/api/household/goals/${g.id}`, { method: "DELETE" }))}>Delete</Button>}
             </div>
-          </div>
+          </ExpandCard>
         ))}
       </div>
       {adding && (
@@ -325,8 +330,9 @@ export function PrivacyCard({ h }: { h: Household }) {
     const next = h.me.visible.includes(key) ? h.me.visible.filter((v) => v !== key) : [...h.me.visible, key];
     run(() => api("/api/household/visibility", { method: "PUT", body: { visible: next } }));
   };
+  // The switches stay in view; the activity list opens on hover or click.
   return (
-    <Card>
+    <ExpandCard hover>
       <h2 className="text-lg font-semibold">What I share</h2>
       <p className="mt-1 text-xs text-secondary">Your own numbers stay private unless you turn them on. Shared expenses are always visible to members.</p>
       <div className="mt-3 flex flex-wrap gap-2">
@@ -337,13 +343,15 @@ export function PrivacyCard({ h }: { h: Household }) {
         ))}
       </div>
       <Notice className="mt-2">{error}</Notice>
-      <p className="caption mt-5">Activity</p>
-      <ul className="mt-2 space-y-1.5 text-xs">
-        {h.activity.map((a) => <li key={a.id} className="flex justify-between gap-3"><span>{a.text}</span><span className="shrink-0 text-secondary">{a.when}</span></li>)}
-      </ul>
+      {h.activity.length > 0 && <ExpandLink label={`Activity (${h.activity.length})`} hideLabel="Hide the activity" className="mt-4" />}
+      <WhenOpen>
+        <ul className="mt-2 space-y-1.5 text-xs">
+          {h.activity.map((a) => <li key={a.id} className="flex justify-between gap-3"><span>{a.text}</span><span className="shrink-0 text-secondary">{a.when}</span></li>)}
+        </ul>
+      </WhenOpen>
       {!h.me.isOwner && (
         <Button size="sm" variant="ghost" icon="log-out" className="mt-4 text-red" onClick={() => confirm("Leave this household? Settle any open balance first.") && run(() => api(`/api/household/members/${h.members.find((m) => m.isMe)?.id}`, { method: "DELETE" }))}>Leave household</Button>
       )}
-    </Card>
+    </ExpandCard>
   );
 }

@@ -10,8 +10,9 @@ const Y: TaxYearRules = {
   slabs: [{ width: 100000, ratePct: 5 }, { width: 400000, ratePct: 10 }, { width: 500000, ratePct: 15 }, { width: 500000, ratePct: 20 }, { width: 2000000, ratePct: 25 }, { width: null, ratePct: 30 }],
   salaryExemptCap: tk(450000), rebateIncomePct: 3, rebateInvestPct: 15, rebateCap: tk(1000000),
   minimumTax: { DHAKA_CTG: 5000, OTHER_CITY: 4000, ELSEWHERE: 3000 },
+  freelanceExempt: true,
 };
-const none = { grossSalary: 0n, festivalBonus: 0n, businessIncome: 0n, otherIncome: 0n, category: "GENERAL", location: "DHAKA_CTG" };
+const none = { grossSalary: 0n, festivalBonus: 0n, businessIncome: 0n, freelanceIncome: 0n, otherIncome: 0n, taxPaid: 0n, freelanceClaim: false, category: "GENERAL", location: "DHAKA_CTG" };
 
 describe("taxable income and slabs", () => {
   it("salary exemption = lower of a third of salary or the cap", () => {
@@ -41,7 +42,7 @@ describe("rebate = lowest of 3% of taxable income, 15% of investment, ৳10 lakh
   });
 
   it("Rafi: ৳6,49,200 freelance income, ৳20,000 already in DPS", () => {
-    const t = computeTax({ ...none, businessIncome: tk(649200) }, Y, tk(20000));
+    const t = computeTax({ ...none, freelanceIncome: tk(649200) }, Y, tk(20000)); // freelance, exemption not claimed
     expect(t.gross).toBe(tk(24920));
     expect(t.rebate).toBe(tk(3000));
     expect(t.payable).toBe(tk(21920));
@@ -54,6 +55,27 @@ describe("rebate = lowest of 3% of taxable income, 15% of investment, ৳10 lakh
     expect(t.gross).toBe(tk(2500));
     expect(t.payable).toBe(tk(5000));
     expect(t.bestRebate).toBe(0n);
+  });
+});
+
+describe("freelance exemption and tax already paid", () => {
+  it("freelance income is taxed unless the year allows the exemption and the user claims it", () => {
+    expect(computeTax({ ...none, freelanceIncome: tk(649200), freelanceClaim: true }, Y, 0n).payable).toBe(0n);
+    expect(computeTax({ ...none, freelanceIncome: tk(649200), freelanceClaim: true }, { ...Y, freelanceExempt: false }, 0n).gross).toBe(tk(24920));
+    // Only the freelance part is exempt: business income next to it is still taxed.
+    const mixed = computeTax({ ...none, freelanceIncome: tk(300000), businessIncome: tk(450000), freelanceClaim: true }, Y, 0n);
+    expect(mixed.freelanceExempt).toBe(tk(300000));
+    expect(mixed.taxable).toBe(tk(450000));
+  });
+
+  it("tax deducted at source comes off what is due; paying too much leaves a refund", () => {
+    const t = computeTax({ ...none, freelanceIncome: tk(649200), taxPaid: tk(6000) }, Y, tk(20000));
+    expect(t.payable).toBe(tk(21920));
+    expect(t.due).toBe(tk(15920));
+    expect(t.refund).toBe(0n);
+    const over = computeTax({ ...none, freelanceIncome: tk(649200), taxPaid: tk(25000) }, Y, tk(20000));
+    expect(over.due).toBe(0n);
+    expect(over.refund).toBe(tk(3080));
   });
 });
 

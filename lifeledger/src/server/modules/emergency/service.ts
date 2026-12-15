@@ -1,6 +1,7 @@
 // Member 3 · Taufiqur — Emergency Fund & Cash-Runway Analyzer + Financial Resilience Score.
-// Nothing here is typed in by hand: the user's situation comes from the latest assessment (onboarding)
-// and the money from the tracker. The fund = opening balance + every "Emergency fund" entry in the tracker.
+// The user's situation comes from the latest assessment (onboarding) and the money from the tracker.
+// The fund = opening balance + every "Emergency fund" entry in the tracker. The target is suggested from the
+// assessment (months × essentials); the user may set their own target and how many months to reach it in.
 import { ApiError } from "@/server/core/http";
 import { formatBDT, percent, toTaka, type Paisa } from "@/server/core/money";
 import { addDays, addMonths, fmtMonth, monthKey, today } from "@/server/core/time";
@@ -30,11 +31,12 @@ async function inputs(userId: string) {
   ]);
   const saved = profile.openingBalance + contributed;
   const months = targetMonths(plan.dependents, plan.irregular);
-  const target = plan.essentials * BigInt(months.total);
+  const suggested = plan.essentials * BigInt(months.total);
+  const target = profile.customTarget ?? suggested; // the user's own target wins over the suggested one
   const gap = target > saved ? target - saved : 0n;
   return {
-    plan, profile, months, target, saved, gap,
-    monthlyNeeded: monthlyToClose(gap, 12),
+    plan, profile, months, suggested, target, saved, gap,
+    monthlyNeeded: monthlyToClose(gap, profile.planMonths),
     wallets: wallets.total,
     liquid: wallets.total + saved, // liquid savings = wallets + the fund
     monthlySaving: savedLast30,
@@ -59,6 +61,9 @@ export async function overview(userId: string) {
   const toGo = monthsToTarget(x.gap, x.monthlyNeeded);
   return {
     target: toTaka(x.target), targetText: formatBDT(x.target),
+    suggested: toTaka(x.suggested), suggestedText: formatBDT(x.suggested),
+    ownTarget: x.profile.customTarget !== null, // true when the user set the target themselves
+    planMonths: x.profile.planMonths,
     months: x.months,
     formula: `${x.months.base} months base + ${x.months.forDependents} for dependents + ${x.months.forIrregular} for irregular income = ${x.months.total} months × ${formatBDT(x.plan.essentials)}`,
     essentialsText: formatBDT(x.plan.essentials),
@@ -88,6 +93,16 @@ export async function gap(userId: string): Promise<{ gap: Paisa; monthlyNeeded: 
 export async function setOpeningBalance(userId: string, openingBalance: Paisa) {
   await inputs(userId); // makes sure the assessment exists
   await prisma.emergencyFundProfile.update({ where: { userId }, data: { openingBalance } });
+  return overview(userId);
+}
+
+/**
+ * The user's own plan: a target amount (null = go back to the suggested one) and how many months to reach it in.
+ * The monthly saving needed and "ready by" follow from these.
+ */
+export async function setPlan(userId: string, input: { customTarget: Paisa | null; planMonths: number }) {
+  await inputs(userId);
+  await prisma.emergencyFundProfile.update({ where: { userId }, data: { customTarget: input.customTarget, planMonths: input.planMonths } });
   return overview(userId);
 }
 

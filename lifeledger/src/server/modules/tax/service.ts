@@ -1,12 +1,13 @@
 // Member 3 · Taufiqur — Tax Rebate & Investment Planner + Grow Your Money + Where to Invest.
 // The NBR rules (slabs, limits, rebate caps) and the investment options are admin reference data in the database;
-// income comes from the tracker; every number is computed by ./rules (no AI).
-import type { InvestmentOption, TaxYear } from "@/generated/prisma/client";
+// income comes from the tracker, taxpayer type and city from the assessment; every number is computed by ./rules (no AI).
+import type { InvestmentOption, Prisma, TaxYear } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { ceilTo, formatBDT, percent, toPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addMonths, daysBetween, fmtDay, fmtLong, parseYmd, today, ymd } from "@/server/core/time";
 import { prisma } from "@/server/infra/db";
 import * as goals from "@/server/modules/goals/service";
+import * as onboarding from "@/server/modules/onboarding/service";
 import * as tracker from "@/server/modules/tracker/service";
 import { computeTax, fiscalYearOf, projection, riskProfile, suitableOptions, whatToInvest, type RiskProfile, type Slab, type TaxInputs, type TaxYearRules } from "./rules";
 
@@ -31,39 +32,65 @@ export const QUIZ = [
 
 // ── Reference data ──
 
-async function activeYear(label?: string): Promise<TaxYear> {
-  const y = label ? await prisma.taxYear.findUnique({ where: { label } }) : await prisma.taxYear.findFirst({ where: { active: true } });
+/**
+ * The rules for today's fiscal year (July–June). If the admin has not added that year yet, the active year is used
+ * and the planner says so, instead of quietly applying last year's slabs.
+ */
+async function activeYear(): Promise<TaxYear & { stale: boolean }> {
+  const current = fiscalYearOf(today());
+  const y = (await prisma.taxYear.findUnique({ where: { label: current } })) ?? (await prisma.taxYear.findFirst({ where: { active: true } }));
   if (!y) throw new ApiError(404, "The tax year rules are missing — the admin needs to add them");
-  return y;
+  return { ...y, stale: y.label !== current };
 }
 
 function rulesOf(y: TaxYear): TaxYearRules {
   return {
     taxFree: y.taxFree as Record<string, number>, slabs: y.slabs as Slab[], salaryExemptCap: y.salaryExemptCap,
     rebateIncomePct: y.rebateIncomePct, rebateInvestPct: y.rebateInvestPct, rebateCap: y.rebateCap, minimumTax: y.minimumTax as Record<string, number>,
+    freelanceExempt: y.freelanceExempt,
   };
 }
 
-/** Income received so far this fiscal year, projected to twelve months (rounded to ৳100). */
+/** Income categories the planner reads from the tracker. Remittance and family support are not taxable income. */
+const TAXED = {
+  salary: ["Salary"],
+  business: ["Business income"],
+  freelance: ["Freelance income"],
+  other: ["Interest & profit", "Rental income", "Other income"],
+};
+
+/** Income received so far this fiscal year, projected to twelve months (rounded to ৳100). Festival bonuses are not projected. */
 async function projectedIncome(userId: string, y: TaxYear) {
   const t = today();
   const end = t < y.endsOn ? t : y.endsOn;
   const months = Math.max(1, (end.getUTCFullYear() - y.startsOn.getUTCFullYear()) * 12 + end.getUTCMonth() - y.startsOn.getUTCMonth());
-  const [salary, business, other] = await Promise.all([
-    tracker.totalBetween(userId, "INCOME", y.startsOn, addMonths(y.startsOn, months, 1), { only: ["Salary"] }),
-    tracker.totalBetween(userId, "INCOME", y.startsOn, addMonths(y.startsOn, months, 1), { only: ["Freelance income", "Business income"] }),
-    tracker.totalBetween(userId, "INCOME", y.startsOn, addMonths(y.startsOn, months, 1), { only: ["Festival bonus"] }),
-  ]);
+  const until = addMonths(y.startsOn, months, 1);
+  const sum = (only: string[]) => tracker.totalBetween(userId, "INCOME", y.startsOn, until, { only });
+  const [salary, business, freelance, other, bonus] = await Promise.all([sum(TAXED.salary), sum(TAXED.business), sum(TAXED.freelance), sum(TAXED.other), sum(["Festival bonus"])]);
   const yearly = (p: Paisa) => ((p * 12n) / BigInt(months) / 10_000n) * 10_000n;
-  return { grossSalary: yearly(salary), businessIncome: yearly(business), festivalBonus: other, months };
+  return { grossSalary: yearly(salary), businessIncome: yearly(business), freelanceIncome: yearly(freelance), otherIncome: yearly(other), festivalBonus: bonus, months };
 }
 
+/** Minimum-tax area from the city typed in the assessment (city corporations other than Dhaka and Chattogram pay less). */
+const OTHER_CITY_CORPORATIONS = /gazipur|narayan|khulna|rajshahi|sylhet|barish|barisal|rangpur|mymensingh|cumilla|comilla/i;
+export function locationOf(city: string | undefined) {
+  if (!city) return "DHAKA_CTG";
+  if (/dhaka|chatt|chitt/i.test(city)) return "DHAKA_CTG";
+  return OTHER_CITY_CORPORATIONS.test(city) ? "OTHER_CITY" : "ELSEWHERE";
+}
+
+/** The saved profile for the year, or an estimate: income from the tracker, taxpayer type and city from the assessment. */
 async function profileFor(userId: string, y: TaxYear) {
   const saved = await prisma.taxProfile.findUnique({ where: { userId_fiscalYear: { userId, fiscalYear: y.label } } });
   if (saved) return { profile: saved, estimated: false };
-  const p = await projectedIncome(userId, y);
+  const [p, answers] = await Promise.all([projectedIncome(userId, y), onboarding.latestAnswers(userId)]);
   return {
-    profile: { grossSalary: p.grossSalary, festivalBonus: p.festivalBonus, businessIncome: p.businessIncome, otherIncome: 0n, category: "GENERAL", location: "DHAKA_CTG", riskProfile: null, riskAnswers: null },
+    profile: {
+      grossSalary: p.grossSalary, festivalBonus: p.festivalBonus, businessIncome: p.businessIncome, freelanceIncome: p.freelanceIncome, otherIncome: p.otherIncome,
+      taxPaid: 0n, freelanceClaim: false,
+      category: answers?.answers.household.taxpayer ?? "GENERAL", location: locationOf(answers?.answers.housing.city),
+      riskProfile: null, riskAnswers: null,
+    },
     estimated: true,
   };
 }
@@ -89,7 +116,10 @@ export async function planner(userId: string) {
   const rules = rulesOf(y);
   const [{ profile, estimated }, options] = await Promise.all([profileFor(userId, y), prisma.investmentOption.findMany({ orderBy: { sortOrder: "asc" } })]);
   const inv = await eligibleInvested(userId, y.label, options);
-  const inputs: TaxInputs = { grossSalary: profile.grossSalary, festivalBonus: profile.festivalBonus, businessIncome: profile.businessIncome, otherIncome: profile.otherIncome, category: profile.category, location: profile.location };
+  const inputs: TaxInputs = {
+    grossSalary: profile.grossSalary, festivalBonus: profile.festivalBonus, businessIncome: profile.businessIncome, freelanceIncome: profile.freelanceIncome,
+    otherIncome: profile.otherIncome, taxPaid: profile.taxPaid, freelanceClaim: profile.freelanceClaim, category: profile.category, location: profile.location,
+  };
   const tax = computeTax(inputs, rules, inv.eligible);
   const needed = tax.investForBest > inv.eligible ? tax.investForBest - inv.eligible : 0n;
   const risk = (profile.riskProfile as RiskProfile | null) ?? "CONSERVATIVE";
@@ -106,15 +136,23 @@ export async function planner(userId: string) {
 
   return {
     fiscalYear: y.label, estimated,
+    // Today is past the year the admin set up: the numbers use the older rules until the new year is added.
+    staleYear: y.stale ? `The ${fiscalYearOf(t)} tax rules have not been added yet, so this uses the ${y.label} rules.` : null,
+    freelanceExemptAvailable: y.freelanceExempt,
     profile: {
       grossSalary: toTaka(profile.grossSalary), festivalBonus: toTaka(profile.festivalBonus), businessIncome: toTaka(profile.businessIncome), otherIncome: toTaka(profile.otherIncome),
+      freelanceIncome: toTaka(profile.freelanceIncome), taxPaid: toTaka(profile.taxPaid), freelanceClaim: profile.freelanceClaim,
       grossSalaryText: formatBDT(profile.grossSalary), festivalBonusText: formatBDT(profile.festivalBonus), businessIncomeText: formatBDT(profile.businessIncome), otherIncomeText: formatBDT(profile.otherIncome),
+      freelanceIncomeText: formatBDT(profile.freelanceIncome), taxPaidText: formatBDT(profile.taxPaid),
       category: profile.category, categoryLabel: CATEGORY_LABEL[profile.category], location: profile.location, locationLabel: LOCATION_LABEL[profile.location],
       riskProfile: profile.riskProfile, riskText: profile.riskProfile ? PROFILE_TEXT[profile.riskProfile as RiskProfile] : null,
     },
     income: {
       salaryText: formatBDT(tax.salary), exemptionText: formatBDT(tax.exemption),
-      businessText: formatBDT(profile.businessIncome), otherText: formatBDT(profile.otherIncome), hasOther: profile.otherIncome > 0n, taxable: toTaka(tax.taxable), taxableText: formatBDT(tax.taxable), taxFreeText: formatBDT(tax.taxFree),
+      businessText: formatBDT(profile.businessIncome), hasBusiness: profile.businessIncome > 0n,
+      freelanceText: formatBDT(profile.freelanceIncome), hasFreelance: profile.freelanceIncome > 0n,
+      freelanceExempt: toTaka(tax.freelanceExempt), freelanceExemptText: formatBDT(tax.freelanceExempt),
+      otherText: formatBDT(profile.otherIncome), hasOther: profile.otherIncome > 0n, taxable: toTaka(tax.taxable), taxableText: formatBDT(tax.taxable), taxFreeText: formatBDT(tax.taxFree),
     },
     slabs: tax.slabs.map((s) => ({ label: s.label, portionText: formatBDT(s.portion), ratePct: s.ratePct, taxText: formatBDT(s.tax) })),
     grossText: formatBDT(tax.gross), gross: toTaka(tax.gross),
@@ -122,6 +160,9 @@ export async function planner(userId: string) {
     invested: toTaka(inv.eligible), investedText: formatBDT(inv.eligible),
     rebate: toTaka(tax.rebate), rebateText: formatBDT(tax.rebate),
     payable: toTaka(tax.payable), payableText: formatBDT(tax.payable),
+    paid: toTaka(tax.paid), paidText: formatBDT(tax.paid),
+    due: toTaka(tax.due), dueText: formatBDT(tax.due),
+    refund: toTaka(tax.refund), refundText: formatBDT(tax.refund),
     bestRebate: toTaka(tax.bestRebate), bestRebateText: formatBDT(tax.bestRebate),
     investForBestText: formatBDT(tax.investForBest),
     needed: toTaka(needed), neededText: formatBDT(needed),
@@ -151,7 +192,9 @@ export async function planner(userId: string) {
 }
 
 /** Save the income and taxpayer details for this fiscal year. */
-export async function saveProfile(userId: string, input: { grossSalary: Paisa; festivalBonus: Paisa; businessIncome: Paisa; otherIncome: Paisa; category: string; location: string }) {
+export async function saveProfile(userId: string, input: {
+  grossSalary: Paisa; festivalBonus: Paisa; businessIncome: Paisa; freelanceIncome: Paisa; otherIncome: Paisa; taxPaid: Paisa; freelanceClaim: boolean; category: string; location: string;
+}) {
   const y = await activeYear();
   await prisma.taxProfile.upsert({
     where: { userId_fiscalYear: { userId, fiscalYear: y.label } },
@@ -274,6 +317,7 @@ export async function adminData() {
     years: years.map((y) => ({
       id: y.id, label: y.label, active: y.active, startsOn: ymd(y.startsOn), endsOn: ymd(y.endsOn), taxFree: y.taxFree, slabs: y.slabs, minimumTax: y.minimumTax,
       salaryExemptCap: toTaka(y.salaryExemptCap), rebateIncomePct: y.rebateIncomePct, rebateInvestPct: y.rebateInvestPct, rebateCap: toTaka(y.rebateCap), inflationPct: y.inflationPct,
+      freelanceExempt: y.freelanceExempt,
     })),
     options: options.map((o) => ({
       key: o.key, name: o.name, rebateEligible: o.rebateEligible, annualCap: o.annualCap === null ? null : toTaka(o.annualCap), returnMinPct: o.returnMinBps / 100, returnMaxPct: o.returnMaxBps / 100,
@@ -283,7 +327,27 @@ export async function adminData() {
   };
 }
 
-export async function updateTaxYear(id: string, patch: { taxFree?: Record<string, number>; slabs?: Slab[]; minimumTax?: Record<string, number>; salaryExemptCap?: Paisa; rebateIncomePct?: number; rebateInvestPct?: number; rebateCap?: Paisa; inflationPct?: number; active?: boolean }) {
+/**
+ * Add the next fiscal year (after the newest one) as a copy of the newest year's rules, not active yet: the admin
+ * updates what the new Finance Act changed, then makes it active. The planner switches to it on 1 July by itself.
+ */
+export async function createNextTaxYear() {
+  const last = await prisma.taxYear.findFirst({ orderBy: { label: "desc" } });
+  if (!last) throw new ApiError(400, "Add the first tax year with the seed");
+  const start = last.startsOn.getUTCFullYear() + 1;
+  const label = `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+  await prisma.taxYear.create({
+    data: {
+      label, startsOn: new Date(Date.UTC(start, 6, 1)), endsOn: new Date(Date.UTC(start + 1, 5, 30)), active: false, // 1 July – 30 June
+      taxFree: last.taxFree as Prisma.InputJsonValue, slabs: last.slabs as Prisma.InputJsonValue, minimumTax: last.minimumTax as Prisma.InputJsonValue,
+      salaryExemptCap: last.salaryExemptCap, rebateIncomePct: last.rebateIncomePct, rebateInvestPct: last.rebateInvestPct, rebateCap: last.rebateCap,
+      inflationPct: last.inflationPct, freelanceExempt: false, // the freelance exemption runs to June 2027; the admin turns it on if it is extended
+    },
+  });
+  return adminData();
+}
+
+export async function updateTaxYear(id: string, patch: { taxFree?: Record<string, number>; slabs?: Slab[]; minimumTax?: Record<string, number>; salaryExemptCap?: Paisa; rebateIncomePct?: number; rebateInvestPct?: number; rebateCap?: Paisa; inflationPct?: number; freelanceExempt?: boolean; active?: boolean }) {
   if (!(await prisma.taxYear.findUnique({ where: { id } }))) throw notFound("Tax year");
   await prisma.$transaction([
     ...(patch.active ? [prisma.taxYear.updateMany({ data: { active: false } })] : []), // one active year at a time

@@ -7,6 +7,7 @@ import { DeleteInvestment, GrowCalculator, InvestmentButton, ProfileButton, Risk
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Empty, Notice, Progress, cx } from "@/components/ui/primitives";
+import { ExpandCard, ExpandChevron, WhenOpen } from "@/components/ui/ExpandCard";
 import { Reveal, ShowMore } from "@/components/ui/Reveal";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as goals from "@/server/modules/goals/service";
@@ -33,7 +34,7 @@ export default async function TaxPage() {
     );
   }
   const [growData, where, goalOptions, wallets] = await Promise.all([tax.grow(user.id), tax.whereToInvest(), goals.options(user.id), tracker.listWallets(user.id)]);
-  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, type: w.type, account: w.account, balanceText: w.balanceText }));
   // One-line summary for "Grow your money": the best option vs leaving the money idle, in today's money.
   const growRows = growData.calculator.rows;
   const bestGrow = growRows.reduce((a, b) => (b.real > a.real ? b : a), growRows[0]);
@@ -48,15 +49,17 @@ export default async function TaxPage() {
           <InvestmentButton p={p} goals={goalOptions} wallets={walletOptions} />
         </>,
       )}
-      {p.estimated && <Notice tone="blue" className="mt-4">Income is projected from your Transactions for FY {p.fiscalYear}. Open “My income details” to make it exact.</Notice>}
+      {p.staleYear && <Notice className="mt-4">{p.staleYear}</Notice>}
+      {p.estimated && <Notice tone="blue" className="mt-4">Income is projected from your Transactions for FY {p.fiscalYear}, and your taxpayer type and area come from your assessment. Open “My income details” to add tax already paid and make it exact.</Notice>}
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_384px]">
         <Card hero className="!p-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="caption !text-secondary">Estimated tax payable · FY {p.fiscalYear}</p>
+            <p className="caption !text-secondary">{p.paid > 0 ? "Tax still to pay" : "Estimated tax payable"} · FY {p.fiscalYear}</p>
             <Chip tone="ink">{p.profile.categoryLabel}</Chip>
           </div>
-          <p className="num mt-2 text-[40px] font-bold leading-none">{p.payableText}</p>
+          <p className="num mt-2 text-[40px] font-bold leading-none">{p.dueText}</p>
+          {p.paid > 0 && <p className="mt-2 text-sm text-nav">Tax for the year {p.payableText} − already paid {p.paidText}{p.refund > 0 && <> · <b className="text-green">{p.refundText} to claim back</b></>}</p>}
           <div className="mt-6 flex justify-between text-[15px] font-semibold"><span>Rebate earned {p.rebateText}</span><span>of {p.bestRebateText} possible</span></div>
           <Progress value={p.rebatePercent} className="mt-2 h-3" barClass="bg-green" />
           <Reveal label="How the rebate works" hideLabel="Hide" className="mt-4">
@@ -65,13 +68,13 @@ export default async function TaxPage() {
           </Reveal>
         </Card>
 
-        <Card>
+        <ExpandCard hover>
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Deadline</h2>
             <Chip tone={p.deadline.daysLeft < 60 ? "red" : "amber"} dot>{p.deadline.daysLeft} days left</Chip>
           </div>
-          <p className="mt-2 text-sm text-secondary">{p.deadline.label}</p>
-          <p className="mt-3 text-sm leading-6">{p.deadline.text}</p>
+          <p className="mt-2 flex items-center justify-between gap-2 text-sm text-secondary">{p.deadline.label}<ExpandChevron label="what to do before it" /></p>
+          <WhenOpen><p className="mt-3 text-sm leading-6">{p.deadline.text}</p></WhenOpen>
           {p.whatToInvest.plan.length > 0 && (
             <>
               <p className="caption mt-4">Suggested for a {p.whatToInvest.profile.toLowerCase()} profile</p>
@@ -89,7 +92,7 @@ export default async function TaxPage() {
               {p.whatToInvest.uncoveredText && <p className="mt-2 text-xs text-amber">{p.whatToInvest.uncoveredText} has no room left in the eligible options this year.</p>}
             </>
           )}
-        </Card>
+        </ExpandCard>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
@@ -103,8 +106,10 @@ export default async function TaxPage() {
           <div className="space-y-1.5 text-[13px]">
             <Line label="Salary + festival bonus" value={p.income.salaryText} />
             <Line label="Salary exemption (⅓ of salary, capped)" value={`− ${p.income.exemptionText}`} />
-            <Line label="Freelance / business income" value={p.income.businessText} />
-            {p.income.hasOther && <Line label="Other income" value={p.income.otherText} />}
+            {p.income.hasFreelance && <Line label="Freelance income" value={p.income.freelanceText} />}
+            {p.income.freelanceExempt > 0 && <Line label="Freelance exemption (IT-enabled services)" value={`− ${p.income.freelanceExemptText}`} />}
+            {(p.income.hasBusiness || !p.income.hasFreelance) && <Line label="Business income" value={p.income.businessText} />}
+            {p.income.hasOther && <Line label="Interest, rent & other income" value={p.income.otherText} />}
             <Line label="Taxable income" value={p.income.taxableText} bold />
             <Line label={`Tax-free for a ${p.profile.categoryLabel.toLowerCase()}`} value={p.income.taxFreeText} />
           </div>
@@ -170,14 +175,16 @@ export default async function TaxPage() {
           initial={3}
           noun="more options"
           items={where.map((o) => (
-            <details key={o.key} className="group rounded-inner bg-white p-4">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2">
+            // Headline row only; pointing at it (or a click) opens where to buy it, the rates and the papers.
+            <ExpandCard key={o.key} as="div" bare hover className="rounded-inner bg-white p-4">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 font-semibold">{o.name}</span>
                 {o.rebateEligible && <Chip tone="green">Rebate-eligible</Chip>}
                 <Chip tone={RISK_TONE[o.risk] ?? "neutral"} dot>{o.risk.toLowerCase()} risk</Chip>
                 <span className="text-xs text-secondary">{o.returnText} · {o.lockIn}</span>
-                <Icon name="chevron-down" size={16} className="transition-transform group-open:rotate-180" />
-              </summary>
+                <ExpandChevron label={`${o.name} providers`} />
+              </div>
+              <WhenOpen>
               {o.capText && <p className="mt-2 text-xs text-secondary">{o.capText}</p>}
               <div className="mt-3 grid gap-2 md:grid-cols-2">
                 {o.providers.map((pr) => (
@@ -189,7 +196,8 @@ export default async function TaxPage() {
                   </div>
                 ))}
               </div>
-            </details>
+              </WhenOpen>
+            </ExpandCard>
           ))}
         />
         <p className="mt-3 text-xs text-secondary">General information, not a recommendation of any provider. Confirm current rates with the provider.</p>

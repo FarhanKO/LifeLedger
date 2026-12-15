@@ -154,8 +154,10 @@ body {
 }
 
 /* Page change in the signed-in app (see (app)/template.tsx): each page's top-level elements fade and rise in
-   when they are put on the page. The loading skeleton (role="status") appears at once, so a click shows instantly. */
-.page-enter > :not([role="status"]) {
+   when they are put on the page. The loading skeleton (role="status") appears at once, so a click shows instantly.
+   Elements with an animation of their own (a Collapse opening or closing) keep it: this rule would otherwise win
+   and the closing animation, whose end removes the content, would never run. */
+.page-enter > :not([role="status"]):not([class*="animate-"]) {
   animation: var(--animate-page-in);
 }
 
@@ -214,6 +216,12 @@ html:has(.landing) {
   transition-duration: 1ms !important;
   scroll-behavior: auto !important;
 }
+/* A popup locks the page's scrolling, which hides its scrollbar; keeping the scrollbar's space stops the whole page
+   from widening by that much (and the panels under the popup from jumping) while it is open. */
+html {
+  scrollbar-gutter: stable;
+}
+
 html:has([data-motion="reduce"]) {
   scroll-behavior: auto;
 }

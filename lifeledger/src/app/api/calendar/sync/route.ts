@@ -1,9 +1,10 @@
-// POST /api/calendar/sync — push every bill (recurring event) and big event to Google Calendar.
+// POST /api/calendar/sync — push every bill (recurring event), big event, goal deadline, life event, festival
+//   and IOU due date to Google Calendar (the money calendar in the engine layer collects them).
 import { handle, json } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
-import * as bills from "@/server/modules/bills/service";
+import * as calendar from "@/server/engine/calendar/service";
 
 export const POST = handle(async (req) => {
   const user = await requireUser(req);
-  return json(await bills.syncCalendar(user.id));
+  return json(await calendar.sync(user.id));
 });

@@ -83,7 +83,8 @@ model User {
   supportPosts   SupportMessage[]
 
   // Settings (shared)
-  preference UserPreference?
+  preference        UserPreference?
+  calendarSyncItems CalendarSyncItem[]
 }
 
 // Settings → Display & language. One row per user, made the first time they save (defaults until then).
@@ -155,6 +156,7 @@ model Wallet {
   mask      String? // last digits of the account, e.g. "458"
   balance   BigInt     @default(0) // paisa; updated by every transaction
   sortOrder Int        @default(0)
+  closedAt  DateTime? // set when the user closes an account that has history; closed wallets are hidden
   createdAt DateTime   @default(now())
 
   transactions   Transaction[]
@@ -163,7 +165,7 @@ model Wallet {
   transfersOut   WalletTransfer[] @relation("TransferFrom")
   transfersIn    WalletTransfer[] @relation("TransferTo")
 
-  @@unique([userId, name])
+  @@unique([userId, name, mask]) // "DBBL" twice is fine when the last digits differ
 }
 
 // Money moved between two of the user's own wallets (e.g. bank → Household tab). Not income, not spending.
@@ -375,6 +377,19 @@ model CalendarLink {
   lastSyncedAt   DateTime?
 }
 
+// Other dates the money calendar pushes to Google Calendar (goals, life events, festivals, IOU due dates).
+// key = "goal:<id>", "life:<id>", "festival:<id>" or "iou:<id>"; externalId = the calendar event it became.
+model CalendarSyncItem {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key        String
+  externalId String
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, key])
+}
+
 // Local store used by the mock calendar adapter (CALENDAR_MODE=mock).
 model CalendarEvent {
   id         String   @id @default(cuid())
@@ -491,12 +506,17 @@ model Festival {
   @@index([userId, date])
 }
 
-// Festival cost templates (reference data): Qurbani = cattle share, butcher fee, transport, gifts…
+// Festival cost templates (reference data) by size, not by festival — festivals differ by country and religion.
+// Small / Moderate / Big: a cost split, a typical cost as a share of one month's safe income, and name keywords
+// used to recommend a size ("Eid" → Big, "birthday" → Small).
 model FestivalTemplate {
-  id         String @id @default(cuid())
-  name       String @unique
-  components Json // [{ label, percent, color }], percents add up to 100
-  sortOrder  Int    @default(0)
+  id          String   @id @default(cuid())
+  name        String   @unique // "Small", "Moderate", "Big"
+  description String   @default("")
+  budgetPct   Int      @default(0) // typical cost = this % of a month's safe baseline
+  keywords    String[] @default([])
+  components  Json // [{ label, percent, color }], percents add up to 100
+  sortOrder   Int      @default(0)
 }
 
 // ───────────── Member 3 · Taufiqur Rahman · Module 1: Emergency Fund & Cash-Runway Analyzer + Resilience ─────────────
@@ -509,6 +529,8 @@ model EmergencyFundProfile {
   userId         String   @unique
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   openingBalance BigInt   @default(0) // already in the fund before the user started tracking
+  customTarget   BigInt? // the user's own target (paisa); null = use the suggested one (months × essentials)
+  planMonths     Int      @default(12) // how many months the user wants to reach the target in
   updatedAt      DateTime @updatedAt
 }
 
@@ -1029,6 +1051,7 @@ model TaxYear {
   rebateCap       BigInt // rebate ≤ ৳10,00,000
   minimumTax      Json // { DHAKA_CTG: 5000, OTHER_CITY: 4000, ELSEWHERE: 3000 }
   inflationPct    Int // used by the Grow Your Money projection
+  freelanceExempt Boolean  @default(false) // the law exempts individual freelance (IT-enabled services) income this year, if the user qualifies
   active          Boolean  @default(false)
 }
 
@@ -1066,19 +1089,22 @@ model InvestmentProvider {
 }
 
 model TaxProfile {
-  id             String   @id @default(cuid())
-  userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fiscalYear     String // "2026-27"
-  grossSalary    BigInt // yearly, before the exemption
-  festivalBonus  BigInt
-  businessIncome BigInt // freelance or business earnings
-  otherIncome    BigInt
-  category       String // GENERAL · WOMAN_SENIOR · DISABLED · FREEDOM_FIGHTER (sets the tax-free limit)
-  location       String // DHAKA_CTG · OTHER_CITY · ELSEWHERE (sets the minimum tax)
-  riskProfile    String? // CONSERVATIVE · BALANCED · GROWTH (from the quiz)
-  riskAnswers    Json?
-  updatedAt      DateTime @updatedAt
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fiscalYear      String // "2026-27"
+  grossSalary     BigInt // yearly, before the exemption
+  festivalBonus   BigInt
+  businessIncome  BigInt // business earnings (freelance has its own line since it may be tax-free)
+  freelanceIncome BigInt   @default(0)
+  otherIncome     BigInt // interest, profit, rent received and other taxable income
+  taxPaid         BigInt   @default(0) // already paid this year: deducted at source (salary, bank interest) or advance tax
+  freelanceClaim  Boolean  @default(false) // the user says their freelance income qualifies for the year's exemption (paid through a bank)
+  category        String // GENERAL · WOMAN_SENIOR · DISABLED · FREEDOM_FIGHTER (sets the tax-free limit)
+  location        String // DHAKA_CTG · OTHER_CITY · ELSEWHERE (sets the minimum tax)
+  riskProfile     String? // CONSERVATIVE · BALANCED · GROWTH (from the quiz)
+  riskAnswers     Json?
+  updatedAt       DateTime @updatedAt
 
   @@unique([userId, fiscalYear])
 }

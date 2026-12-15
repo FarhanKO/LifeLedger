@@ -9,3 +9,4 @@ export type Festival = Awaited<ReturnType<typeof budget.listFestivals>>[number];
 export type FestivalTemplate = Awaited<ReturnType<typeof budget.festivalTemplates>>[number];
 export type TradeOff = Awaited<ReturnType<typeof budget.tradeOff>>;
 export type WalletOption = { id: string; name: string; balanceText: string };
+export type MoneyFlow = Awaited<ReturnType<typeof budget.moneyFlow>>;

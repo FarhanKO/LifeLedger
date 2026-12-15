@@ -1,6 +1,7 @@
 "use client";
-// The month's plan: KPIs, the plan in priority order (lock / edit a line), unplanned spending, and the
+// The month's plan: KPIs, a planned-vs-spent chart, the plan in priority order (lock / edit a line), unplanned spending, and the
 // side cards (rebalancer, catch-up, surplus, trade-off). Every change calls the REST API, then the page refreshes.
+// (A month's plan is not deleted from here: switching the template rebuilds it, and DELETE /api/budgets/:month stays for the API.)
 // In Simple view each priority group is one summary row (click to open its lines); over-budget lines always show.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,14 +9,16 @@ import { api } from "@/components/api";
 import { formatTaka } from "@/server/core/money";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
-import { Button, Card, Chip, Notice, cx } from "@/components/ui/primitives";
+import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
 import { useAction } from "@/components/ui/useAction";
 import { BudgetSide } from "./BudgetSide";
+import { PlanVsSpentChart } from "./PlanVsSpentChart";
 import type { Budget, Line, Preview, WalletOption } from "./types";
 import { Picker } from "@/components/ui/Picker";
 
-export function BudgetView({ budget: b, preview, templates, wallets }: { budget: Budget; preview: Preview | null; templates: string[]; wallets: WalletOption[] }) {
+// `children` (the "3 steps" money-flow diagram) is shown right under the headline numbers.
+export function BudgetView({ budget: b, preview, templates, wallets, children }: { budget: Budget; preview: Preview | null; templates: string[]; wallets: WalletOption[]; children?: React.ReactNode }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Line | null>(null);
   const [error, setError] = useState("");
@@ -48,6 +51,8 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
       </div>
       {b.baselineNote && <p className="mt-3 flex gap-2 rounded-inner bg-amber-bg px-4 py-3 text-[13px] text-amber"><Icon name="info" size={16} className="mt-0.5 shrink-0" />{b.baselineNote}</p>}
       {error && <p className="mt-3 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
+      {children}
+      <PlanVsSpentChart budget={b} />
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <Card>
@@ -121,7 +126,6 @@ export function BudgetView({ budget: b, preview, templates, wallets }: { budget:
               </div>
             )}
           </div>
-          <PlanFooter month={b.month} />
         </Card>
         <BudgetSide budget={b} preview={preview} wallets={wallets} />
       </div>
@@ -188,20 +192,6 @@ function TemplatePicker({ month, current, templates }: { month: string; current:
       </label>
       {error && <span role="alert" className="text-xs text-red">{error}</span>}
     </>
-  );
-}
-
-function PlanFooter({ month }: { month: string }) {
-  const { run, busy, error } = useAction();
-  function remove() {
-    if (!confirm("Delete this month's plan? Your transactions are not touched.")) return;
-    run(() => api(`/api/budgets/${month}`, { method: "DELETE" }));
-  }
-  return (
-    <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
-      {error && <Notice className="mr-auto">{error}</Notice>}
-      <button onClick={remove} disabled={busy} className="flex items-center gap-1.5 text-xs font-medium text-secondary hover:text-red"><Icon name="trash" size={14} />Delete this plan</button>
-    </div>
   );
 }
 

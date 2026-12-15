@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandChevron, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx } from "@/components/ui/primitives";
 import type { Recovery } from "./types";
@@ -44,7 +45,8 @@ export function RecoveryCard({ recovery: r }: { recovery: Recovery }) {
     );
   }
   return (
-    <Card hero className="mt-6">
+    // Progress, the buttons and the checklist stay in view; what the plan changed opens on hover or click.
+    <ExpandCard hero hover className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold"><Icon name="shield" size={18} />Recovery Mode is on</h2>
@@ -58,7 +60,7 @@ export function RecoveryCard({ recovery: r }: { recovery: Recovery }) {
           <p className="num text-2xl font-bold">{r.currentText}</p>
           <Progress value={r.progress.percent} className="mt-3 !bg-card" barClass="bg-green" />
           <p className="mt-2 text-xs text-nav">{r.message}</p>
-          <p className="mt-1 text-[11px] text-secondary">Pre-shock {r.preShockText} · lowest {r.lowestText}</p>
+          <WhenOpen><p className="mt-1 text-[11px] text-secondary">Pre-shock {r.preShockText} · lowest {r.lowestText}</p></WhenOpen>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="primary" icon="undo" disabled={!r.progress.recovered || busy} onClick={() => call(`/api/recovery/${r.id}/restore`)}>Restore normal plan</Button>
             <Button size="sm" icon="x" disabled={busy} onClick={() => setUndoing(true)}>Turn off &amp; undo</Button>
@@ -74,14 +76,17 @@ export function RecoveryCard({ recovery: r }: { recovery: Recovery }) {
             </div>
           )}
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Changes plan={r} className="sm:col-span-2" />
-          <Checklist plan={r} onToggle={(id, done) => call(`/api/recovery/tasks/${id}`, { done }, "PATCH")} />
+        <div className="min-w-0">
+          {r.changes.length > 0 && <ExpandLink label={`What this plan changed (${r.changes.length})`} hideLabel="Hide what changed" className="mb-2" />}
+          <WhenOpen className="pb-3"><Changes plan={r} /></WhenOpen>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Checklist plan={r} onToggle={(id, done) => call(`/api/recovery/tasks/${id}`, { done }, "PATCH")} />
+          </div>
         </div>
       </div>
       {error && <p className="mt-3 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
       <Button size="sm" icon="alert" href="/emergency-help" className="mt-3">Emergency Help Directory</Button>
-    </Card>
+    </ExpandCard>
   );
 }
 
@@ -131,20 +136,23 @@ export function RecoveryHistory({ plans }: { plans: Recovery[] }) {
       <h2 className="text-lg font-semibold">Past recovery plans</h2>
       <p className="text-xs text-secondary">Plans you activated before. Their changes were put back when each one ended.</p>
       <div className="mt-4 space-y-3">
-        {plans.map((p, i) => (
-          <details key={p.id} open={i === 0} className="rounded-inner bg-white p-4">
-            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm">
+        {plans.map((p) => (
+          <ExpandCard key={p.id} as="div" bare hover className="rounded-inner bg-white p-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <Icon name="shield" size={16} />
               <b className="flex-1">{p.trigger}</b>
               <span className="text-xs text-secondary">{p.startedText} – {p.endedText}</span>
               <Chip tone={p.status === "RESTORED" ? "green" : "neutral"}>{p.statusText}</Chip>
-            </summary>
+              <ExpandChevron label="what this plan changed" />
+            </div>
+            <WhenOpen>
             <p className="mt-3 text-xs text-nav">Freed {p.freedText} · savings {p.preShockText} when it started, lowest {p.lowestText} · checklist {p.tasksDone} of {p.tasksTotal} done</p>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Changes plan={p} className="!bg-card sm:col-span-2" />
               <Checklist plan={p} />
             </div>
-          </details>
+            </WhenOpen>
+          </ExpandCard>
         ))}
       </div>
     </Card>

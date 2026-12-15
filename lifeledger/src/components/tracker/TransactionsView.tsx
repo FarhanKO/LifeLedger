@@ -6,7 +6,8 @@ import { api } from "@/components/api";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { BUCKET_BAR, BUCKET_TONE, Button, Card, Chip, IconTile, cx } from "@/components/ui/primitives";
-import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
+import { ExpandCard, ExpandChevron, WhenOpen } from "@/components/ui/ExpandCard";
+import { Collapse, useHeightTransition, useViewMode, useViewState } from "@/components/ui/Reveal";
 import { DuplicatesModal } from "./DuplicatesModal";
 import { EditTransactionModal } from "./EditTransactionModal";
 import { ImportCsvModal } from "./ImportCsvModal";
@@ -15,6 +16,7 @@ import { RecurringCard } from "./RecurringCard";
 import { RuleCard } from "./RuleCard";
 import { BUCKETS, bucketLabel, type Category, type DuplicatePair, type Recurring, type Rule, type Summary, type Transaction, type TransactionList, type Wallet, type WalletList } from "./types";
 import { WalletModal } from "./WalletModal";
+import { WalletPanel } from "./WalletPanel";
 import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Props = {
@@ -42,6 +44,9 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [importing, setImporting] = useState(false);
   const [walletModal, setWalletModal] = useState<Wallet | "new" | null>(null);
+  // The wallet card whose accounts are open below the row (key kept while it closes, so it can animate out).
+  const [accounts, setAccounts] = useState({ key: "", open: false });
+  const { mode } = useViewMode();
   const [quickType, setQuickType] = useState<"EXPENSE" | "INCOME">("EXPENSE");
   // Duplicate review: how many pairs are open (header button), and the popup when it is shown.
   const [dupCount, setDupCount] = useState(0);
@@ -124,44 +129,60 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
         }
       />
 
-      {/* Wallet row */}
+      {/* Wallet row: the total, then Cash, each mobile wallet and one Bank card; a click opens its accounts below */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-[1.75fr_1fr_1fr_1fr_1fr] lg:gap-4">
-        <Card hero className="col-span-2 sm:col-span-3 lg:col-span-1">
-          <p className="text-xs text-secondary">Spendable balance · {wallets.count} wallets</p>
-          <p className="num mt-2 text-[32px] font-bold leading-none">{wallets.totalText}</p>
-          <div className="mt-4 flex flex-wrap gap-4 text-[13px] font-medium">
-            <span className="flex items-center gap-1.5">
-              <span className="grid size-5 place-items-center rounded-md bg-green-bg text-green"><Icon name="arrow-up-right" size={13} /></span>
-              {summary.incomeText} in
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="grid size-5 place-items-center rounded-md bg-red-bg text-red"><Icon name="arrow-down-left" size={13} /></span>
-              {summary.spentText} out
-            </span>
+        <ExpandCard hero hover className="col-span-2 flex min-w-0 flex-col justify-center sm:col-span-3 lg:col-span-1">
+          <WhenOpen><p className="pb-2 text-xs text-secondary">Spendable balance · {wallets.count} wallets</p></WhenOpen>
+          <div className="flex items-center justify-between gap-2">
+            <p className="num text-[32px] font-bold leading-none" title="Spendable balance">{wallets.totalText}</p>
+            <ExpandChevron label="money in and out" />
           </div>
-        </Card>
-        {wallets.wallets.map((w) => (
-          <button key={w.id} onClick={() => setWalletModal(w)} className="rounded-[24px] bg-card p-5 text-left transition-colors hover:bg-active sm:rounded-outer" title={`Edit ${w.name}`}>
-            <p className="flex items-center gap-2 text-[15px] font-medium">
-              <span className="grid size-7 place-items-center rounded-lg bg-white"><Icon name={WALLET_ICON[w.type]} size={15} /></span>
-              {w.name}
-            </p>
-            <p className="num mt-4 text-xl font-bold sm:text-2xl">{w.balanceText}</p>
-            <p className="mt-2 truncate text-xs text-secondary">{w.subtitle}</p>
-          </button>
-        ))}
+          <WhenOpen>
+            <div className="flex flex-wrap gap-4 pt-4 text-[13px] font-medium">
+              <span className="flex items-center gap-1.5">
+                <span className="grid size-5 place-items-center rounded-md bg-green-bg text-green"><Icon name="arrow-up-right" size={13} /></span>
+                {summary.incomeText} in
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="grid size-5 place-items-center rounded-md bg-red-bg text-red"><Icon name="arrow-down-left" size={13} /></span>
+                {summary.spentText} out
+              </span>
+            </div>
+          </WhenOpen>
+        </ExpandCard>
+        {wallets.groups.map((g) => {
+          const selected = accounts.open && accounts.key === g.key;
+          return (
+            <button
+              key={g.key}
+              onClick={() => setAccounts({ key: g.key, open: !selected })}
+              aria-expanded={selected}
+              className={cx("min-w-0 rounded-[24px] bg-card p-5 text-left transition-colors hover:bg-active sm:rounded-outer", selected && "bg-active ring-2 ring-blue/25")}
+              title={`${g.name}: see its accounts`}
+            >
+              <p className="flex items-center gap-2 text-[15px] font-medium">
+                <span className="grid size-7 place-items-center rounded-lg bg-white"><Icon name={WALLET_ICON[g.type]} size={15} /></span>
+                <span className="truncate">{g.name}</span>
+                {g.accounts.length > 1 && <span className="ml-auto rounded-full bg-white px-1.5 text-[11px] text-secondary">{g.accounts.length}</span>}
+              </p>
+              <p className="num mt-4 text-xl font-bold sm:text-2xl">{g.totalText}</p>
+              {/* Detailed view: every account under its wallet. */}
+              {mode === "detailed" && g.accounts.map((w) => <p key={w.id} className="mt-1.5 truncate text-xs text-secondary">{w.account} · {w.balanceText}</p>)}
+            </button>
+          );
+        })}
       </div>
-      <button onClick={() => setWalletModal("new")} className="mt-2 flex items-center gap-1.5 px-1 text-[13px] font-medium text-blue hover:underline">
-        <Icon name="plus" size={14} /> Add wallet
-      </button>
+      <Collapse open={accounts.open}>
+        {wallets.groups.filter((g) => g.key === accounts.key).map((g) => (
+          <WalletPanel key={g.key} group={g} onEdit={setWalletModal} onChanged={changed} onHide={() => setAccounts({ ...accounts, open: false })} />
+        ))}
+      </Collapse>
 
-      {/* Money buckets */}
-      <Card className="mt-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+      {/* Money buckets: the bar only; a click opens each bucket and the month's income, spending and surplus */}
+      <ExpandCard className="mt-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Money buckets · {summary.label.split(" ")[0]}</h2>
-          <p className="text-[13px] text-secondary">
-            Income {summary.incomeText} · Spent {summary.spentText} · Surplus {summary.surplusText}
-          </p>
+          <ExpandChevron label="bucket details" />
         </div>
         <div className="mt-4 flex h-3 gap-1">
           {summary.buckets.filter((b) => b.amount > 0).map((b) => (
@@ -169,16 +190,21 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
           ))}
           {summary.spent === 0 && <div className="w-full rounded-full bg-white" />}
         </div>
-        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[13px]">
-          {summary.buckets.map((b) => (
-            <span key={b.bucket} className="flex items-center gap-2">
-              <span className={cx("size-2 rounded-full", BUCKET_BAR[b.bucket])} />
-              <span className="text-secondary">{b.label}</span>
-              <span className="num font-semibold">{b.amountText} · {b.percent}%</span>
-            </span>
-          ))}
-        </div>
-      </Card>
+        <WhenOpen>
+          <div className="flex flex-wrap gap-x-6 gap-y-2 pt-4 text-[13px]">
+            {summary.buckets.map((b) => (
+              <span key={b.bucket} className="flex items-center gap-2">
+                <span className={cx("size-2 rounded-full", BUCKET_BAR[b.bucket])} />
+                <span className="text-secondary">{b.label}</span>
+                <span className="num font-semibold">{b.amountText} · {b.percent}%</span>
+              </span>
+            ))}
+          </div>
+          <p className="mt-3 text-[13px] text-secondary">
+            Income <b className="num text-primary">{summary.incomeText}</b> · Spent <b className="num text-primary">{summary.spentText}</b> · Surplus <b className="num text-primary">{summary.surplusText}</b>
+          </p>
+        </WhenOpen>
+      </ExpandCard>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_324px]">
         {/* Transactions table */}

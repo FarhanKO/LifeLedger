@@ -31,7 +31,7 @@ function prompt(names: { goals: string[]; bills: string[] }) {
     '{"kind":"BILL_PAY","bill":"bill name","amount"?:n,"wallet"?} · {"kind":"BILL_NEW","name":"…","amount":n,"dueDay":1-31,"category"?,"wallet"?}',
     '{"kind":"BUDGET_SET","category":"…","amount":n} · {"kind":"EVENT_NEW","name":"…","amount":n,"on":date}',
     "Expense categories: Rent, Groceries, Transport, Utilities, Mobile recharge, Health, Education, Insurance, Family support, Eating out, Clothing, Entertainment, Subscriptions, Shopping, Other.",
-    "Income categories: Freelance income, Salary, Business income, Remittance, Festival bonus, Other income.",
+    "Income categories: Freelance income, Salary, Business income, Remittance, Festival bonus, Interest & profit, Rental income, Other income.",
     `The user's goals: ${names.goals.join(", ") || "none"}. Their bills: ${names.bills.join(", ") || "none"}.`,
     "Use only amounts written in the message; never calculate or guess one. If something essential is missing, leave that action out.",
   ].join("\n");

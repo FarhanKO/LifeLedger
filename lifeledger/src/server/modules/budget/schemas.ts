@@ -33,7 +33,7 @@ const shares = z
 
 export const createFestivalSchema = z
   .object({ name: z.string().trim().min(1).max(40), date: ymdString, template: templateName.optional(), shares: shares.optional() })
-  .refine((v) => v.template || v.shares, { message: "Pick a cost template or send your own shares", path: ["template"] });
+  .refine((v) => v.template || v.shares, { message: "Pick a size (Small, Moderate or Big) or send your own shares", path: ["template"] });
 
 export const updateFestivalSchema = z
   .object({ name: z.string().trim().min(1).max(40), date: ymdString, shares })

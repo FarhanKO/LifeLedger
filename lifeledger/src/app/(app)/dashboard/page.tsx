@@ -4,6 +4,7 @@
 // "Show details" (Reveal) and open when the user clicks the number, or all at once in Detailed view.
 // Simple view also hides the explanation sentences (`simple:hidden`), so it shows numbers, titles and actions only.
 import Link from "next/link";
+import { WeekEnvelope } from "@/components/budget/MoneyFlow";
 import { CompareBars } from "@/components/charts/Charts";
 import { ExplainButton } from "@/components/dashboard/Explain";
 import { NewsReads } from "@/components/dashboard/NewsReads";
@@ -14,8 +15,10 @@ import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { BUCKET_BAR, Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
 import { Reveal, ShowMore } from "@/components/ui/Reveal";
+import { monthKey, today } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as insights from "@/server/engine/insights/service";
+import * as budget from "@/server/modules/budget/service";
 import * as cashflow from "@/server/modules/cashflow/service";
 import * as consultations from "@/server/modules/consultations/service";
 import * as ml from "@/server/modules/ml/service";
@@ -37,7 +40,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const month = /^\d{4}-\d{2}$/.test(q.month ?? "") ? q.month : undefined;
   const period = PERIODS.some((p) => p.key === q.period) ? (q.period as cashflow.Period) : "month";
 
-  const [flow, trend, pattern, forecast, health, insight, plan, news, newsStatus, model] = await Promise.all([
+  const [flow, trend, pattern, forecast, health, insight, plan, news, newsStatus, model, money] = await Promise.all([
     cashflow.analysis(user.id, month, period),
     cashflow.trend(user.id, 6),
     cashflow.patterns(user.id),
@@ -48,6 +51,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     insights.newsFor(user.id, 12),
     insights.newsStatus(),
     ml.insight(user.id).catch(() => ({ ready: false as const, reason: "The forecast models could not be loaded right now." })),
+    budget.moneyFlow(user.id, monthKey(today())).catch(() => null), // this week's envelope (no budget this month → none)
   ]);
   const safe = insight.safeToSpend;
   const link = (m: string, p: string) => `/dashboard?month=${m}&period=${p}`;
@@ -129,6 +133,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           ? <Glance href="#ml-details" label="Overspend risk" value={`${model.risk.pct}%`} sub={model.risk.band} />
           : <Glance href="#patterns" label="Spending patterns" value={String(pattern.items.length)} sub="things we noticed" />}
       </div>
+
+      {/* This week's envelope, from the Budget's 3 steps (pay yourself first → must-pays → weekly envelopes) */}
+      {money && <WeekEnvelope flow={money} />}
 
       {/* Suggestions */}
       <Card className="mt-4">

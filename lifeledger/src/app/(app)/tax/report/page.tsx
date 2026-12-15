@@ -22,9 +22,11 @@ export default async function TaxReportPage() {
       <Section title="Income">
         <Row label="Salary" value={r.profile.grossSalaryText} />
         <Row label="Festival bonus" value={r.profile.festivalBonusText} />
-        <Row label="Freelance / business" value={r.profile.businessIncomeText} />
-        <Row label="Other" value={r.profile.otherIncomeText} />
+        <Row label="Freelance" value={r.profile.freelanceIncomeText} />
+        <Row label="Business" value={r.profile.businessIncomeText} />
+        <Row label="Interest, rent & other" value={r.profile.otherIncomeText} />
         <Row label="Salary exemption" value={`− ${r.income.exemptionText}`} />
+        {r.income.freelanceExempt > 0 && <Row label="Freelance exemption (IT-enabled services)" value={`− ${r.income.freelanceExemptText}`} />}
         <Row label="Taxable income" value={r.income.taxableText} bold />
       </Section>
 
@@ -41,7 +43,9 @@ export default async function TaxReportPage() {
       </Section>
 
       <Section title="Result">
-        <Row label="Tax payable" value={r.payableText} bold />
+        <Row label="Tax for the year" value={r.payableText} bold />
+        <Row label="Already paid (at source or in advance)" value={`− ${r.paidText}`} />
+        <Row label={r.refund > 0 ? "To claim back" : "Still to pay"} value={r.refund > 0 ? r.refundText : r.dueText} bold />
         <Row label="Minimum tax for your area" value={r.minimumText} />
         <Row label="Most rebate possible" value={r.bestRebateText} />
         <p className="mt-2 text-sm">{r.deadline.text}</p>

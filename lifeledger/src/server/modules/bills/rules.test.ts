@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatBDT, toPaisa } from "@/server/core/money";
-import { balanceCheck, dueDatesBetween, dueLabel, eventPlan, firstDueOnOrAfter, occurrenceStatus } from "./rules";
+import { balanceCheck, dueDatesBetween, dueLabel, eventPlan, firstDueOnOrAfter, matchesPayment, occurrenceStatus } from "./rules";
 
 const d = (y: number, m: number, day: number) => new Date(Date.UTC(y, m - 1, day));
 const TODAY = d(2026, 11, 9); // Mon 9 Nov 2026, as on the screens
@@ -66,5 +66,23 @@ describe("big-event countdown", () => {
   it("is urgent when behind with a week or less to go", () => {
     const plan = eventPlan({ eventOn: d(2026, 11, 14), planStart: d(2026, 10, 14), target: toPaisa(10000), saved: 0n, reminderDays: [7] }, TODAY);
     expect(plan.status).toBe("URGENT");
+  });
+});
+
+describe("a bill paid straight from Transactions", () => {
+  // Rent ৳18,000 due 1 Nov, category "rent".
+  const rent = { categoryId: "rent", amount: toPaisa("18000") };
+  const tx = (id: string, day: Date, taka = "18000", categoryId = "rent") => ({ id, categoryId, amount: toPaisa(taka), day });
+
+  it("counts an expense in the same category, near the due date, as the payment", () => {
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("a", d(2026, 10, 28)), new Set())).toBe(true);
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("b", d(2026, 11, 10), "16200"), new Set())).toBe(true); // 90% is enough
+  });
+
+  it("ignores another category, a much smaller amount, a far-away date or a transaction already used", () => {
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("c", d(2026, 11, 1), "18000", "groceries"), new Set())).toBe(false);
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("d", d(2026, 11, 1), "9000"), new Set())).toBe(false);
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("e", d(2026, 11, 20)), new Set())).toBe(false);
+    expect(matchesPayment(rent, d(2026, 11, 1), tx("f", d(2026, 11, 1)), new Set(["f"]))).toBe(false);
   });
 });

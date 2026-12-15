@@ -1,5 +1,5 @@
 // PATCH  /api/wallets/:id — rename a wallet or change its label / last digits.
-// DELETE /api/wallets/:id — delete a wallet that has no transactions or bills.
+// DELETE /api/wallets/:id — close an account: deleted if it has no history, otherwise hidden (it must be empty).
 import { handle, json, readJson } from "@/server/core/http";
 import { requireUser } from "@/server/engine/policy/auth";
 import { updateWalletSchema } from "@/server/modules/tracker/schemas";

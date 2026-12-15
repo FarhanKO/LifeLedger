@@ -5,9 +5,13 @@ import { Icon } from "./Icon";
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 /** Outer periwinkle card (radius 32) or the white inner card (radius 20). */
+/** The classes of a card: inner (white, small radius), hero (blue gradient) or the default periwinkle. */
+export const cardClass = ({ inner = false, hero = false }: { inner?: boolean; hero?: boolean } = {}) =>
+  cx(inner ? "rounded-inner bg-white p-4" : "rounded-[24px] p-5 sm:rounded-outer sm:p-6", !inner && (hero ? "hero" : "bg-card"));
+
 export function Card({ children, className, inner = false, hero = false }: { children: React.ReactNode; className?: string; inner?: boolean; hero?: boolean }) {
   return (
-    <section className={cx(inner ? "rounded-inner bg-white p-4" : "rounded-[24px] p-5 sm:rounded-outer sm:p-6", !inner && (hero ? "hero" : "bg-card"), className)}>
+    <section className={cx(cardClass({ inner, hero }), className)}>
       {children}
     </section>
   );

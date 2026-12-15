@@ -8,7 +8,7 @@ export type IncomeSource = "Salary" | "Freelance" | "Business" | "Remittance" | 
 export type Answers = {
   // type = the main income (decides stability); sources = every kind of money coming in.
   income: { type: IncomeType; sources?: IncomeSource[]; lowestMonth: number; typicalMonth: number };
-  household: { marital: "Single" | "Married" | "Divorced / widowed"; parents: number; children: number; siblings: number; monthlySupport: number; sharesHousehold: boolean };
+  household: { marital: "Single" | "Married" | "Divorced / widowed"; parents: number; children: number; siblings: number; monthlySupport: number; sharesHousehold: boolean; taxpayer?: "GENERAL" | "WOMAN_SENIOR" | "DISABLED" | "FREEDOM_FIGHTER" };
   housing: { type: "RENT" | "OWN" | "FAMILY"; rent: number; city: string };
   obligations: { essentials: number; utilities: number; other: number };
   // wallets = cash, bank and mobile wallets; dps = DPS / FDR. land is optional (older versions don't have it).

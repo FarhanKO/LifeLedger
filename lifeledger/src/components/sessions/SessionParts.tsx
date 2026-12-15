@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
 import type { Detail, Grant } from "./types";
@@ -142,8 +143,9 @@ export function ShareCard({ bookingId, counsellor, grant, canShare }: { bookingI
     );
   }
   const patch = (body: object) => run(() => api(`/api/share-grants/${grant.id}`, { method: "PATCH", body }));
+  // The switches and buttons stay in view; how often it was viewed and the access log open on hover or click.
   return (
-    <Card>
+    <ExpandCard hover>
       <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">What {first} can see</h2><Chip tone="green" dot>{grant.daysLeft} days left</Chip></div>
       <div className="mt-3 space-y-3">
         {grant.sections.map((s) => (
@@ -153,19 +155,17 @@ export function ShareCard({ bookingId, counsellor, grant, canShare }: { bookingI
           </button>
         ))}
       </div>
-      <p className="mt-3 flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-xs text-nav"><Icon name="eye" size={14} />Read-only · viewed {grant.views} times{grant.lastViewed ? ` · last ${grant.lastViewed}` : ""} · until {grant.expires}</p>
-      {grant.log.length > 0 && (
-        <details className="mt-2 text-xs text-secondary">
-          <summary className="cursor-pointer">Access log</summary>
-          <ul className="mt-1 space-y-0.5">{grant.log.map((l, i) => <li key={i}>{l.at} — {l.sections}</li>)}</ul>
-        </details>
-      )}
+      <ExpandLink label={`Viewed ${grant.views} times · access log`} hideLabel="Hide the access log" className="mt-3" />
+      <WhenOpen>
+        <p className="mt-2 flex items-center gap-2 rounded-[12px] bg-white px-3 py-2 text-xs text-nav"><Icon name="eye" size={14} />Read-only · viewed {grant.views} times{grant.lastViewed ? ` · last ${grant.lastViewed}` : ""} · until {grant.expires}</p>
+        {grant.log.length > 0 && <ul className="mt-2 space-y-0.5 text-xs text-secondary">{grant.log.map((l, i) => <li key={i}>{l.at} — {l.sections}</li>)}</ul>}
+      </WhenOpen>
       <ErrorLine text={error} />
       <div className="mt-3 flex gap-2">
         <Button size="sm" icon="x" disabled={busy} onClick={() => confirm(`Revoke ${first}'s access now?`) && patch({ revoke: true })}>Revoke access</Button>
         <Button size="sm" variant="soft" icon="clock" disabled={busy} onClick={() => patch({ extendDays: 7 })}>Extend 7 days</Button>
       </div>
-    </Card>
+    </ExpandCard>
   );
 }
 

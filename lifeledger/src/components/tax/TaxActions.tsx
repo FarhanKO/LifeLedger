@@ -14,13 +14,15 @@ type Planner = Awaited<ReturnType<typeof taxService.planner>>;
 type Grow = Awaited<ReturnType<typeof taxService.grow>>;
 type Wallet = { id: string; name: string; balanceText: string };
 
-/** Income and taxpayer details for the year (salary, bonus, freelance income, category, location). */
+/** Income and taxpayer details for the year (salary, bonus, freelance, business, other income, tax already paid, category, location). */
 export function ProfileButton({ p }: { p: Planner }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     grossSalary: String(p.profile.grossSalary), festivalBonus: String(p.profile.festivalBonus), businessIncome: String(p.profile.businessIncome),
-    otherIncome: String(p.profile.otherIncome), category: p.profile.category, location: p.profile.location,
+    freelanceIncome: String(p.profile.freelanceIncome), otherIncome: String(p.profile.otherIncome), taxPaid: String(p.profile.taxPaid),
+    category: p.profile.category, location: p.profile.location,
   });
+  const [freelanceClaim, setFreelanceClaim] = useState(p.profile.freelanceClaim);
   const { run, busy, error } = useAction();
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   return (
@@ -28,14 +30,22 @@ export function ProfileButton({ p }: { p: Planner }) {
       <Button variant="soft" icon="pencil" onClick={() => setOpen(true)}>My income details</Button>
       {open && (
         <Modal title={`Income for FY ${p.fiscalYear}`} onClose={() => setOpen(false)}>
-          <form onSubmit={(e) => { e.preventDefault(); run(() => api("/api/tax", { method: "PUT", body: form }), () => setOpen(false)); }} className="space-y-3">
+          <form onSubmit={(e) => { e.preventDefault(); run(() => api("/api/tax", { method: "PUT", body: { ...form, freelanceClaim } }), () => setOpen(false)); }} className="space-y-3">
             {p.estimated && <Notice tone="blue">These are projected from your Transactions. Correct them to make the estimate exact.</Notice>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Yearly salary (৳)"><input className={inputClass} inputMode="decimal" value={form.grossSalary} onChange={set("grossSalary")} /></Field>
               <Field label="Festival bonus (৳)"><input className={inputClass} inputMode="decimal" value={form.festivalBonus} onChange={set("festivalBonus")} /></Field>
-              <Field label="Freelance / business (৳)"><input className={inputClass} inputMode="decimal" value={form.businessIncome} onChange={set("businessIncome")} /></Field>
-              <Field label="Other income (৳)"><input className={inputClass} inputMode="decimal" value={form.otherIncome} onChange={set("otherIncome")} /></Field>
+              <Field label="Freelance income (৳)"><input className={inputClass} inputMode="decimal" value={form.freelanceIncome} onChange={set("freelanceIncome")} /></Field>
+              <Field label="Business income (৳)"><input className={inputClass} inputMode="decimal" value={form.businessIncome} onChange={set("businessIncome")} /></Field>
+              <Field label="Interest, rent & other (৳)" hint="Bank and DPS profit, rent received, tuition…"><input className={inputClass} inputMode="decimal" value={form.otherIncome} onChange={set("otherIncome")} /></Field>
+              <Field label="Tax already paid (৳)" hint="Cut from salary or bank profit, or paid in advance."><input className={inputClass} inputMode="decimal" value={form.taxPaid} onChange={set("taxPaid")} /></Field>
             </div>
+            {p.freelanceExemptAvailable && (
+              <label className="flex items-start gap-2.5 rounded-inner bg-card p-3 text-[13px]">
+                <input type="checkbox" className="mt-0.5 size-4 accent-ink" checked={freelanceClaim} onChange={(e) => setFreelanceClaim(e.target.checked)} />
+                <span><b className="block font-semibold">My freelance income is tax-free this year</b><span className="text-secondary">Only if it is from IT-enabled services (software, design, writing online…) and came in through a bank. Remittance and family support are never counted.</span></span>
+              </label>
+            )}
             <Field label="Taxpayer category">
               <Picker variant="field" label="Taxpayer category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} options={p.categories.map((c) => ({ value: c.key, label: c.label }))} />
             </Field>

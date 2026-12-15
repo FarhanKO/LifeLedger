@@ -50,6 +50,9 @@ export const BUILT_IN_KEYWORDS: Record<string, string> = {
   lazz: "Health",
   upwork: "Freelance income",
   fiverr: "Freelance income",
+  // Taxable income the tax planner reads (only used for income entries: the category kind must match).
+  interest: "Interest & profit",
+  tenant: "Rental income",
 };
 
 /** A rule auto-applies once the user has tagged the same merchant this many times. */

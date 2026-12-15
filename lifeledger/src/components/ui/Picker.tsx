@@ -6,12 +6,16 @@
 // The list is drawn on top of the whole page (a portal), so a dialog's scrolling box can never cut it off.
 // Keyboard: ↓ or ↑ opens it, ↑ ↓ Home End move, Enter or Space picks, Esc closes only the list, a letter jumps to it.
 // Screen readers hear a list box with options (the ARIA "listbox" pattern).
+// Options that share a `group` (several bank accounts) sit under one row ("Bank · 2 accounts"); a click on that row
+// opens or closes its accounts, so the list stays short.
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { cx } from "./primitives";
 
-export type PickerOption = { value: string; label: string; hint?: string; icon?: string };
+export type PickerOption = { value: string; label: string; hint?: string; icon?: string; sub?: string; group?: string };
+// A line of the open list: a group's row, or an option (`nested` = shown under its open group).
+type Row = { kind: "group"; group: string; icon?: string; count: number } | { kind: "option"; option: PickerOption; nested: boolean };
 type Spot = { left: number; width: number; top?: number; bottom?: number } | "sheet";
 
 export function Picker({ label, value, options, onChange, disabled, placeholder = "Choose…", variant = "pill", className, buttonClassName }: {
@@ -26,12 +30,24 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
   buttonClassName?: string; // extra classes for the button (use ! to override the look)
 }) {
   const [spot, setSpot] = useState<Spot | null>(null); // where the open list is drawn; null = closed
-  const [active, setActive] = useState(0); // the option the keyboard is on
+  const [active, setActive] = useState(0); // the row the keyboard is on
+  const [openGroup, setOpenGroup] = useState<string | null>(null); // the group whose options are shown
   const list = useRef<HTMLUListElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
   const open = spot !== null;
   const chosen = options.find((o) => o.value === String(value));
+
+  // The rows of the open list. A group's row comes where its first option would be, its options right after it.
+  const rows: Row[] = [];
+  for (const o of options) {
+    if (!o.group) { rows.push({ kind: "option", option: o, nested: false }); continue; }
+    if (rows.some((r) => r.kind === "group" && r.group === o.group)) continue; // already listed with its group
+    const members = options.filter((m) => m.group === o.group);
+    rows.push({ kind: "group", group: o.group, icon: o.icon, count: members.length });
+    if (openGroup === o.group) rows.push(...members.map((m) => ({ kind: "option" as const, option: m, nested: true })));
+  }
+  const rowLabel = (r: Row) => (r.kind === "group" ? r.group : r.option.label);
 
   /** Where the list goes: a sheet on phones; else under the button, or above it when there is no room below. */
   function measure(): Spot {
@@ -45,7 +61,8 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
   }
   function show() {
     if (disabled) return;
-    setActive(Math.max(0, options.findIndex((o) => o.value === String(value))));
+    setOpenGroup(chosen?.group ?? null); // the chosen account's group starts open, so the tick is visible
+    setActive(0);
     setSpot(measure());
   }
   function close(focusButton = true) {
@@ -53,7 +70,10 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
     if (focusButton) button.current?.focus();
   }
   function pick(i: number) {
-    onChange(options[i].value);
+    const row = rows[i];
+    if (!row) return;
+    if (row.kind === "group") return setOpenGroup(openGroup === row.group ? null : row.group); // open or close it
+    onChange(row.option.value);
     close();
   }
 
@@ -85,20 +105,20 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
   }, [open, active, id]);
 
   function onListKey(e: React.KeyboardEvent) {
-    const last = options.length - 1;
+    const last = rows.length - 1;
     const move = (i: number) => { e.preventDefault(); setActive(Math.min(last, Math.max(0, i))); };
     if (e.key === "ArrowDown") move(active + 1);
     else if (e.key === "ArrowUp") move(active - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(last);
-    else if ((e.key === "Enter" || e.key === " ") && options.length > 0) { e.preventDefault(); pick(active); }
+    else if ((e.key === "Enter" || e.key === " ") && rows.length > 0) { e.preventDefault(); pick(active); }
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } // not the dialog behind
     else if (e.key === "Tab") close(false);
     else if (e.key.length === 1) {
       // Type-ahead: the next option starting with that letter.
       const letter = e.key.toLowerCase();
-      const order = [...options.keys()].map((k) => (active + 1 + k) % options.length);
-      const hit = order.find((i) => options[i].label.toLowerCase().startsWith(letter));
+      const order = [...rows.keys()].map((k) => (active + 1 + k) % rows.length);
+      const hit = order.find((i) => rowLabel(rows[i]).toLowerCase().startsWith(letter));
       if (hit !== undefined) setActive(hit);
     }
   }
@@ -110,12 +130,33 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
       role="listbox"
       aria-label={label}
       tabIndex={-1}
-      aria-activedescendant={options.length ? `${id}-${active}` : undefined}
+      aria-activedescendant={rows.length ? `${id}-${active}` : undefined}
       onKeyDown={onListKey}
       className="max-h-72 overflow-y-auto overscroll-contain outline-none [scrollbar-width:thin]"
     >
       {options.length === 0 && <li className="px-3 py-2.5 text-sm text-secondary">Nothing to choose yet</li>}
-      {options.map((o, i) => {
+      {rows.map((r, i) => {
+        if (r.kind === "group") {
+          const expanded = openGroup === r.group;
+          return (
+            <li
+              key={`group-${r.group}`}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={false}
+              aria-label={`${r.group}, ${r.count} accounts, ${expanded ? "shown — press to hide" : "press to show them"}`}
+              onPointerMove={() => setActive(i)}
+              onClick={() => pick(i)}
+              className={cx("flex min-h-11 cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-1.5 text-sm font-medium transition-colors duration-100", i === active ? "bg-card" : "bg-transparent")}
+            >
+              {r.icon && <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-active text-primary"><Icon name={r.icon} size={16} /></span>}
+              <span className="min-w-0 flex-1">{r.group}</span>
+              <span className="shrink-0 text-xs text-secondary">{r.count} accounts</span>
+              <Icon name="chevron-down" size={16} className={cx("shrink-0 text-secondary transition-transform", expanded && "rotate-180")} />
+            </li>
+          );
+        }
+        const o = r.option;
         const selected = o.value === chosen?.value;
         return (
           <li
@@ -129,6 +170,7 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
               "flex min-h-11 cursor-pointer items-center gap-3 rounded-[12px] px-2.5 py-1.5 text-sm transition-colors duration-100",
               i === active ? "bg-card" : "bg-transparent",
               selected && "font-semibold",
+              r.nested && "ml-5", // an account under its open group
             )}
           >
             {o.icon && (
@@ -136,7 +178,7 @@ export function Picker({ label, value, options, onChange, disabled, placeholder 
                 <Icon name={o.icon} size={16} />
               </span>
             )}
-            <span className="min-w-0 flex-1">{o.label}</span>
+            <span className="min-w-0 flex-1">{o.label}{o.sub && <span className="block text-xs font-normal text-secondary">{o.sub}</span>}</span>
             {o.hint && <span className="shrink-0 text-xs font-medium tabular-nums text-secondary">{o.hint}</span>}
             <Icon name="check" size={16} className={cx("shrink-0 text-blue transition-opacity", selected ? "opacity-100" : "opacity-0")} />
           </li>
@@ -223,7 +265,20 @@ export function walletIcon(w: { type?: string; name: string }): string {
   return "wallet";
 }
 
-/** A list of the user's wallets as picker options: name, balance on the right, icon. */
-export function walletOptions(wallets: { id: string; name: string; type?: string; balanceText?: string }[]): PickerOption[] {
-  return wallets.map((w) => ({ value: w.id, label: w.name, hint: w.balanceText, icon: walletIcon(w) }));
+type WalletLike = { id: string; name: string; displayName?: string; type?: string; account?: string; balanceText?: string };
+
+/**
+ * The user's wallets as picker options: name, balance on the right, icon. Every bank account is "Bank": with one
+ * bank account the row says "Bank" (and which bank under it); with several, a "Bank" row opens to list each one.
+ * bKash, Nagad or Cash with more than one account work the same way, under their own name.
+ */
+export function walletOptions(wallets: WalletLike[]): PickerOption[] {
+  const groupOf = (w: WalletLike) => (w.type === "BANK" ? "Bank" : w.name);
+  const size = (g: string) => wallets.filter((w) => groupOf(w) === g).length;
+  return wallets.map((w) => {
+    const group = groupOf(w);
+    const base = { value: w.id, hint: w.balanceText, icon: walletIcon(w) };
+    if (size(group) > 1) return { ...base, group, label: w.type === "BANK" ? `${w.name} ${w.account ?? ""}`.trim() : (w.displayName ?? w.name) };
+    return { ...base, label: group, sub: w.type === "BANK" ? [w.name, w.account].filter(Boolean).join(" · ") : undefined };
+  });
 }

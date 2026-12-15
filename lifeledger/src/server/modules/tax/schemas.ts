@@ -5,8 +5,11 @@ import { money, ymdString } from "@/server/core/validation";
 export const taxProfileSchema = z.object({
   grossSalary: money({ allowZero: true }),
   festivalBonus: money({ allowZero: true }),
-  businessIncome: money({ allowZero: true }), // freelance or business earnings for the year
-  otherIncome: money({ allowZero: true }),
+  businessIncome: money({ allowZero: true }), // business earnings for the year
+  freelanceIncome: money({ allowZero: true }).default(0n), // freelance earnings (may be tax-free, see freelanceClaim)
+  otherIncome: money({ allowZero: true }), // interest, profit, rent received, other taxable income
+  taxPaid: money({ allowZero: true }).default(0n), // already deducted at source or paid in advance this year
+  freelanceClaim: z.boolean().default(false), // "my freelance income qualifies for this year's exemption"
   category: z.enum(["GENERAL", "WOMAN_SENIOR", "DISABLED", "FREEDOM_FIGHTER"]),
   location: z.enum(["DHAKA_CTG", "OTHER_CITY", "ELSEWHERE"]),
 });
@@ -42,6 +45,7 @@ export const taxYearPatchSchema = z
     rebateInvestPct: z.number().int().min(0).max(100),
     rebateCap: money(),
     inflationPct: z.number().int().min(0).max(50),
+    freelanceExempt: z.boolean(),
     active: z.literal(true),
   })
   .partial()

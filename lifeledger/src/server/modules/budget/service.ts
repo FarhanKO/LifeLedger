@@ -5,14 +5,16 @@ import type { Budget, BudgetLine, Festival } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { ceilTo, formatBDT, percent, sumPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addDays, addMonths, daysBetween, daysInMonth, dhakaDay, fmtDay, fmtMonth, monthKey, monthRange, now, parseYmd, today, ymd } from "@/server/core/time";
+import { emit } from "@/server/infra/events";
 import { prisma } from "@/server/infra/db";
 import * as bills from "@/server/modules/bills/service";
 import * as emergency from "@/server/modules/emergency/service";
 import * as onboarding from "@/server/modules/onboarding/service";
 import * as tracker from "@/server/modules/tracker/service";
 import {
-  canTopUp, catchUp, dailyAllowance, festivalPlan, generatePlan, GROUPS, lineState, monthlyAverage, rebalance as rebalanceRule,
-  safeBaseline, setAside, spread, surplusSplit, tk, totals, tradeOff as tradeOffRule, withActuals, type Share, type Template,
+  canTopUp, catchUp, dailyAllowance, envelopes, festivalPlan, flowStep, generatePlan, GROUPS, lineState, monthlyAverage, rebalance as rebalanceRule,
+  saveNow, type FlowStep,
+  safeBaseline, setAside, spread, surplusSplit, tk, totals, tradeOff as tradeOffRule, typicalFestivalCost, withActuals, type Share, type Template,
 } from "./rules";
 
 const FESTIVAL_BONUS = "Festival bonus"; // tracker income category that lands in the festival vault
@@ -97,6 +99,77 @@ export async function getBudget(userId: string, month: string) {
     unplannedText: formatBDT(unplannedTotal),
     surplus: extra > 0n ? await surplusPreview(userId, b, extra) : null,
     catchUps,
+  };
+}
+
+const STEPS: { key: FlowStep; title: string; verb: string }[] = [
+  { key: "save", title: "Pay yourself first", verb: "moved" },
+  { key: "must", title: "Pay what must be paid", verb: "paid" },
+  { key: "envelope", title: "Live on weekly envelopes", verb: "spent" },
+];
+
+/**
+ * The month's plan as 3 steps: (1) pay yourself first — savings and goals leave on payday, (2) pay what must be
+ * paid — rent, bills, EMIs, (3) the rest goes into 4 weekly envelopes. Nothing new is stored: the steps are the
+ * plan's own lines, and "done" / envelope spending is read from the month's transactions.
+ */
+export async function moneyFlow(userId: string, month: string) {
+  const b = await find(userId, month);
+  const { lines } = await live(userId, b);
+  const { start, end } = monthRange(month);
+  const days = daysBetween(start, end);
+  const t = today();
+  const todayDay = t < start ? 0 : t >= end ? 99 : daysBetween(start, t) + 1;
+  const of = (key: FlowStep) => lines.filter((l) => flowStep(l) === key);
+  const total = sumPaisa(lines.map((l) => l.planned));
+
+  // Envelope spending = every expense on the envelope's days, except savings, must-pays and festival-vault top-ups.
+  const skip = new Set<string>([FESTIVAL_VAULT, ...[...of("save"), ...of("must")].flatMap((l) => (l.categoryName ? [l.categoryName] : []))]);
+  const weekSpent = await Promise.all(
+    [1, 8, 15, 22].map(async (from, i) => {
+      const spent = await tracker.spendingByCategory(userId, addDays(start, from - 1), i === 3 ? end : addDays(start, from + 6));
+      return sumPaisa(Object.entries(spent).filter(([c]) => !skip.has(c)).map(([, v]) => v));
+    }),
+  );
+  const envelopeTotal = sumPaisa(of("envelope").map((l) => l.planned));
+  const env = envelopes(envelopeTotal, days, weekSpent, todayDay);
+
+  const steps = STEPS.map((st, i) => {
+    const ls = of(st.key);
+    const planned = sumPaisa(ls.map((l) => l.planned));
+    const done = st.key === "envelope" ? sumPaisa(weekSpent) : sumPaisa(ls.map((l) => (l.spent < l.planned ? l.spent : l.planned)));
+    return {
+      key: st.key, no: i + 1, title: st.title, plannedText: formatBDT(planned), share: percent(planned, total),
+      doneText: `${formatBDT(done)} ${st.verb}`, donePercent: Math.min(100, percent(done, planned)), complete: planned > 0n && done >= planned,
+      left: planned > done ? planned - done : 0n,
+      lines: ls.map((l) => ({ name: l.name, plannedText: formatBDT(l.planned), done: st.key !== "envelope" && l.spent >= l.planned })),
+    };
+  });
+
+  const [save, must] = steps;
+  const wallets = await tracker.walletTotal(userId);
+  const canSave = saveNow(save.left, wallets.total, must.left);
+  const current = env.find((e) => e.state === "now");
+  const unused = sumPaisa(env.filter((e) => e.state === "done").map((e) => e.left));
+  const monthShort = fmtMonth(start).slice(0, 3);
+  return {
+    month, monthLabel: fmtMonth(start), totalText: formatBDT(total),
+    steps: steps.map(({ left, ...st }) => ({ ...st, leftText: formatBDT(left) })),
+    envelopes: env.map((e) => ({
+      n: e.n, days: `${e.from}–${e.to} ${monthShort}`, state: e.state,
+      plannedText: formatBDT(e.planned), spentText: formatBDT(e.spent), leftText: formatBDT(e.left), overText: e.over > 0n ? formatBDT(e.over) : null,
+      fill: e.planned > 0n ? Math.max(0, 100 - percent(e.spent, e.planned)) : 0,
+    })),
+    current: current
+      ? { n: current.n, days: `${current.from}–${current.to} ${monthShort}`, leftText: formatBDT(current.left), daysLeft: current.to - todayDay + 1,
+          perDayText: formatBDT((current.left / BigInt(current.to - todayDay + 1) / 100n) * 100n), overText: current.over > 0n ? formatBDT(current.over) : null }
+      : null,
+    unusedText: unused > 0n ? formatBDT(unused) : null,
+    saveNow: {
+      amount: toTaka(canSave), amountText: formatBDT(canSave),
+      // Saving held back because the wallets also have to cover the must-pays still due this month.
+      heldText: save.left > canSave ? formatBDT(save.left - canSave) : null, mustLeftText: formatBDT(must.left),
+    },
   };
 }
 
@@ -397,9 +470,22 @@ export async function applyTradeOff(userId: string, month: string, lineId: strin
 
 // ── Festival Shield ──
 
-export async function festivalTemplates() {
-  const rows = await prisma.festivalTemplate.findMany({ orderBy: { sortOrder: "asc" } });
-  return rows.map((t) => ({ id: t.id, name: t.name, components: t.components as Share[] }));
+/**
+ * Festival sizes (Small / Moderate / Big), smallest first, each with its typical cost for this user:
+ * a share of the safe baseline in their latest budget (no budget yet → no amount).
+ */
+export async function festivalTemplates(userId: string) {
+  const [rows, latest] = await Promise.all([
+    prisma.festivalTemplate.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.budget.findFirst({ where: { userId }, orderBy: { month: "desc" }, select: { safeBaseline: true } }),
+  ]);
+  return rows.map((t) => {
+    const typical = latest ? typicalFestivalCost(latest.safeBaseline, t.budgetPct) : null;
+    return {
+      id: t.id, name: t.name, description: t.description, keywords: t.keywords, budgetPct: t.budgetPct, components: t.components as Share[],
+      typicalText: typical === null ? null : `about ${formatBDT(typical)}`,
+    };
+  });
 }
 
 /** The guardrail amount: rent + utilities + groceries of the month after the festival (or the latest plan). */
@@ -471,6 +557,7 @@ export async function createFestival(userId: string, input: { name: string; date
     shares = t.components as Share[];
   }
   const f = await prisma.festival.create({ data: { userId, name: input.name, date, template: input.template ?? null, shares } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   const all = await festivalsOf(userId);
   return festivalDto(userId, f, all);
 }
@@ -478,12 +565,14 @@ export async function createFestival(userId: string, input: { name: string; date
 export async function updateFestival(userId: string, id: string, patch: { name?: string; date?: string; shares?: Share[] }) {
   await findFestival(userId, id);
   const f = await prisma.festival.update({ where: { id }, data: { name: patch.name, shares: patch.shares, date: patch.date ? parseYmd(patch.date) : undefined } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return festivalDto(userId, f, await festivalsOf(userId));
 }
 
 export async function deleteFestival(userId: string, id: string) {
   const f = await findFestival(userId, id);
   await prisma.festival.delete({ where: { id } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { deleted: id, name: f.name };
 }
 

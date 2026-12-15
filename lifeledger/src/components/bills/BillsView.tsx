@@ -1,6 +1,7 @@
 "use client";
 // Bills screen (Figma 02): month calendar, Upcoming 30 days, bill-to-balance check,
 // big-event countdown and the Google Calendar card. All changes go through the REST API.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
@@ -8,10 +9,11 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import type { Category, Wallet } from "@/components/tracker/types";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { ExpandCard, ExpandChevron, WhenOpen } from "@/components/ui/ExpandCard";
 import { useHeightTransition, useViewMode, useViewState } from "@/components/ui/Reveal";
 import { BillModal } from "./BillModal";
 import { EventModal, SetAsideModal } from "./EventModals";
-import type { BalanceCheck, BigEvent, CalendarItem, CalendarMonth, CalendarStatus, Upcoming } from "./types";
+import type { BalanceCheck, BigEvent, CalendarItem, CalendarMonth, CalendarPlan, CalendarStatus, Upcoming } from "./types";
 
 type Props = {
   calendar: CalendarMonth;
@@ -26,9 +28,25 @@ type Props = {
 const PILL: Record<string, string> = {
   PAID: "bg-green-bg text-green",
   DUE: "bg-blue-bg text-blue",
-  OVERDUE: "bg-red-bg text-red",
+  OVERDUE: "bg-red text-white",
   EVENT: "bg-violet-bg text-violet",
 };
+
+// Whole day box: red = something on it is overdue; otherwise the colour of the plan that falls on that day.
+const FILL: Record<string, string> = {
+  red: "bg-red-bg ring-1 ring-red/40",
+  violet: "bg-violet-bg",
+  amber: "bg-amber-bg",
+  blue: "bg-blue-bg",
+};
+// Pills for other features' dates. Goals, life events and festivals sit on their coloured box, so they are white.
+const PLAN_PILL: Record<string, string> = {
+  goal: "bg-white/80 text-violet",
+  life: "bg-white/80 text-amber",
+  festival: "bg-white/80 text-blue",
+  iou: "bg-blue-bg text-blue",
+};
+const PLAN_ICON: Record<string, string> = { goal: "target", life: "calendar-heart", festival: "moon", iou: "hand-coins" };
 
 const EVENT_CHIP: Record<string, { tone: Tone; text: (e: BigEvent) => string }> = {
   READY: { tone: "green", text: () => "Ready" },
@@ -86,8 +104,8 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
           return "Opening Google…";
         }
       }
-      const res = await api<{ billsSynced: number; eventsSynced: number }>("/api/calendar/sync", { method: "POST" });
-      return `Synced ${res.billsSynced} bills and ${res.eventsSynced} big events to Google Calendar.`;
+      const res = await api<{ billsSynced: number; eventsSynced: number; otherDates: number }>("/api/calendar/sync", { method: "POST" });
+      return `Synced ${res.billsSynced} bills, ${res.eventsSynced} big events and ${res.otherDates} goals, life events, festivals and IOUs to Google Calendar.`;
     });
 
   // Upcoming list: the next 4 bills (Simple view) or all of them (Detailed view / "Show all").
@@ -132,7 +150,9 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
                 <Chip tone="green" dot>Paid</Chip>
                 <Chip tone="blue" dot>Due</Chip>
                 <Chip tone="red" dot>Overdue</Chip>
-                <Chip tone="violet" dot>Event</Chip>
+                <Chip tone="violet" dot>Goal · event</Chip>
+                <Chip tone="amber" dot>Life event</Chip>
+                <Chip tone="blue" dot>Festival</Chip>
               </div>
             </div>
             <div className="mt-4 overflow-x-auto">
@@ -144,11 +164,13 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
                   {calendar.weeks.map((week, i) => (
                     <div key={i} className="grid grid-cols-7 gap-2">
                       {week.map((day) => (
-                        <div key={day.date} className={cx("min-h-[88px] rounded-[14px] p-2", day.inMonth ? "bg-white" : "bg-white/50", day.isToday && "ring-2 ring-ink")}>
+                        <div key={day.date} className={cx("min-h-[88px] rounded-[14px] p-2", day.inMonth ? (day.fill ? FILL[day.fill] : "bg-white") : "bg-white/50", day.isToday && "ring-2 ring-ink")}
+                          title={day.inMonth && day.plans.length ? day.plans.map((p) => `${p.title} · ${p.amountText}`).join("\n") : undefined}>
                           <span className={cx("grid size-6 place-items-center rounded-full text-xs font-semibold", day.isToday ? "bg-ink text-white" : day.inMonth ? "text-primary" : "text-muted")}>{day.day}</span>
                           {day.inMonth && (
                             <div className="mt-1 space-y-1">
                               {day.items.map((item) => <CalendarPill key={`${item.kind}-${item.id}`} item={item} onOpen={() => item.kind === "bill" ? setBillModal({ id: item.id }) : setEventModal({ event: events.find((e) => e.id === item.id) })} />)}
+                              {day.plans.map((p) => <PlanPill key={p.key} plan={p} />)}
                             </div>
                           )}
                         </div>
@@ -160,20 +182,22 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
             </div>
           </Card>
 
-          {/* Bill-to-balance check */}
-          <section className={cx("flex flex-col gap-4 rounded-[24px] p-5 sm:flex-row sm:items-center", balance.ok ? "bg-green-bg" : "bg-red-bg")}>
+          {/* Bill-to-balance check: the message; a click anywhere on it opens what is due and what is available */}
+          <ExpandCard bare hover className={cx("flex flex-col gap-4 rounded-[24px] p-5 sm:flex-row sm:items-center", balance.ok ? "bg-green-bg" : "bg-red-bg")}>
             <span className={cx("grid size-10 shrink-0 place-items-center rounded-[12px] bg-white", balance.ok ? "text-green" : "text-red")}>
               <Icon name={balance.ok ? "circle-check" : "alert"} size={20} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold">{balance.message}</p>
-              <p className="mt-0.5 text-[13px] text-nav">
-                Due before {balance.beforeLabel}: {balance.dueText} · Available in {listNames(balance.wallets)}: {balance.availableText}
-                {!balance.ok && <> · Short by {balance.shortText}</>}
-              </p>
+              <p className="flex items-center gap-1 text-[15px] font-semibold">{balance.message}<ExpandChevron label="the numbers" className="hover:!bg-white/60" /></p>
+              <WhenOpen>
+                <p className="mt-0.5 text-[13px] text-nav">
+                  Due before {balance.beforeLabel}: {balance.dueText} · Available in {listNames(balance.wallets)}: {balance.availableText}
+                  {!balance.ok && <> · Short by {balance.shortText}</>}
+                </p>
+              </WhenOpen>
             </div>
             {!balance.ok && <Button href="/transactions" className="shrink-0">Move {balance.suggestedMoveText}</Button>}
-          </section>
+          </ExpandCard>
         </div>
 
         <div className="space-y-4">
@@ -215,28 +239,33 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
             )}
           </Card>
 
-          {/* Big-event countdown */}
-          <Card hero>
-            {event ? (
-              <>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="caption !text-secondary">Big-event countdown</p>
-                  <Chip tone={EVENT_CHIP[event.status].tone} dot>{EVENT_CHIP[event.status].text(event)}</Chip>
-                </div>
-                <button className="mt-3 flex w-full items-center gap-3 text-left" onClick={() => setEventModal({ event })}>
-                  <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-ink text-white">
-                    <span className="text-center leading-none"><span className="block text-xl font-bold">{event.daysLeft}</span><span className="text-[10px]">days</span></span>
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[17px] font-semibold">{event.name}</span>
-                    <span className="block truncate text-xs text-secondary">{event.eventLabel}{event.details ? ` · ${event.details}` : ""}</span>
-                  </span>
-                </button>
-                <div className="mt-4 flex justify-between text-xs">
+          {/* Big-event countdown: days, name, date and the bar; a click anywhere on it opens the plan and buttons */}
+          {event ? (
+            <ExpandCard hero hover>
+              <div className="flex items-center justify-between gap-2">
+                <p className="caption !text-secondary">Big-event countdown</p>
+                <span className="flex items-center gap-1">
+                  <WhenOpen inline><Chip tone={EVENT_CHIP[event.status].tone} dot>{EVENT_CHIP[event.status].text(event)}</Chip></WhenOpen>
+                  <ExpandChevron label="the plan for it" />
+                </span>
+              </div>
+              <div className="mt-3 flex w-full items-center gap-3">
+                <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-ink text-white">
+                  <span className="text-center leading-none"><span className="block text-xl font-bold">{event.daysLeft}</span><span className="text-[10px]">days</span></span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[17px] font-semibold">{event.name}</span>
+                  <span className="block truncate text-xs text-secondary">{event.eventLabel}{event.details ? ` · ${event.details}` : ""}</span>
+                </span>
+              </div>
+              <WhenOpen>
+                <div className="flex justify-between pt-4 text-xs">
                   <span className="font-medium">{event.savedText} of {event.targetText} set aside</span>
                   <span className="text-secondary">{event.percent}%</span>
                 </div>
-                <Progress value={event.percent} className="mt-2" />
+              </WhenOpen>
+              <Progress value={event.percent} className="mt-3" />
+              <WhenOpen>
                 <p className="mt-3 text-xs leading-5 text-nav">
                   Set aside {event.perWeekText} a week to be ready. Reminders:{" "}
                   {event.reminders.map((r) => (r.sent ? `${r.days} days ✓` : `${r.days} days on ${r.onLabel}`)).join(" · ")}
@@ -244,17 +273,18 @@ export function BillsView({ calendar: initialCalendar, upcoming, balance, events
                 </p>
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" variant="primary" icon="plus" onClick={() => setAsideFor(event)}>Set aside</Button>
+                  <Button size="sm" onClick={() => setEventModal({ event })}>Edit</Button>
                   <Button size="sm" onClick={() => setEventModal({})}>New event</Button>
                 </div>
-              </>
-            ) : (
-              <div className="text-center">
-                <p className="caption !text-secondary">Big-event countdown</p>
-                <p className="mt-3 text-sm text-nav">A wedding, Eid or admission fee coming up? Plan for it here.</p>
-                <Button size="sm" variant="primary" icon="plus" className="mt-3" onClick={() => setEventModal({})}>Add a big event</Button>
-              </div>
-            )}
-          </Card>
+              </WhenOpen>
+            </ExpandCard>
+          ) : (
+            <Card hero className="text-center">
+              <p className="caption !text-secondary">Big-event countdown</p>
+              <p className="mt-3 text-sm text-nav">A wedding, Eid or admission fee coming up? Plan for it here.</p>
+              <Button size="sm" variant="primary" icon="plus" className="mt-3" onClick={() => setEventModal({})}>Add a big event</Button>
+            </Card>
+          )}
 
           {/* Google Calendar */}
           <Card className="!p-4">
@@ -288,6 +318,17 @@ function CalendarPill({ item, onOpen }: { item: CalendarItem; onOpen: () => void
     <button onClick={onOpen} title={`${item.label} · ${item.amountText} · ${item.status.toLowerCase()}`} className={cx("block w-full truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-medium", PILL[item.status])}>
       {item.label}
     </button>
+  );
+}
+
+/** A goal deadline, life event, festival or IOU due date; opens the page it belongs to. Red once it is overdue. */
+function PlanPill({ plan }: { plan: CalendarPlan }) {
+  return (
+    <Link href={plan.href} title={`${plan.title} · ${plan.amountText}${plan.status === "OVERDUE" ? " · overdue" : plan.status === "DONE" ? " · done" : ""}`}
+      className={cx("flex w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-left text-[11px] font-medium",
+        plan.status === "OVERDUE" ? "bg-red text-white" : plan.status === "DONE" ? "bg-green-bg text-green line-through" : PLAN_PILL[plan.kind])}>
+      <Icon name={PLAN_ICON[plan.kind]} size={11} className="shrink-0" /><span className="truncate">{plan.label}</span>
+    </Link>
   );
 }
 

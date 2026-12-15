@@ -39,6 +39,18 @@ export function firstDueOnOrAfter(dueDay: number, day: Date): Date {
 
 export type OccurrenceStatus = "PAID" | "DUE" | "OVERDUE";
 
+/**
+ * A bill counts as paid when the user recorded the payment in Transactions instead of pressing "Pay":
+ * an expense in the bill's category, at least 90% of its amount, from 20 days before to 10 days after the due date.
+ * Each transaction can pay only one occurrence (`used` remembers the ones already matched).
+ */
+export function matchesPayment(bill: { categoryId: string; amount: bigint }, dueOn: Date, tx: { id: string; categoryId: string; amount: bigint; day: Date }, used: Set<string>) {
+  if (used.has(tx.id) || tx.categoryId !== bill.categoryId) return false;
+  if (tx.amount * 10n < bill.amount * 9n) return false;
+  const days = Math.round((tx.day.getTime() - dueOn.getTime()) / 86_400_000);
+  return days >= -20 && days <= 10;
+}
+
 export function occurrenceStatus(dueOn: Date, paid: boolean, today: Date): OccurrenceStatus {
   if (paid) return "PAID";
   return dueOn < today ? "OVERDUE" : "DUE";

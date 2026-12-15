@@ -1,7 +1,8 @@
 // Worked examples from the requirement (Member 2 · Personalized Budget & Festival Planner).
 import { describe, expect, it } from "vitest";
+import { formatBDT, toPaisa } from "@/server/core/money";
 import {
-  canTopUp, catchUp, dailyAllowance, festivalForDay, festivalPlan, generatePlan, monthlyAverage, rebalance, safeBaseline,
+  canTopUp, catchUp, envelopes, envelopeWeeks, flowStep, recommendSize, saveNow, typicalFestivalCost, dailyAllowance, festivalForDay, festivalPlan, generatePlan, monthlyAverage, rebalance, safeBaseline,
   setAside, surplusSplit, tk, totals, tradeOff, withActuals, type LiveLine, type Template,
 } from "./rules";
 
@@ -142,5 +143,60 @@ describe("Festival Shield", () => {
     const puja = { name: "Puja", date: new Date(Date.UTC(2026, 9, 20)) };
     expect(festivalForDay([eid, puja], new Date(Date.UTC(2026, 10, 9)))?.name).toBe("Eid");
     expect(festivalForDay([eid, puja], new Date(Date.UTC(2026, 9, 1)))?.name).toBe("Puja");
+  });
+});
+
+describe("festival size templates", () => {
+  const sizes = [
+    { name: "Small", keywords: ["birthday", "puja"] },
+    { name: "Moderate", keywords: ["boishakh", "christmas"] },
+    { name: "Big", keywords: ["eid", "durga", "wedding"] },
+  ];
+  it("recommends a size from words in the festival name", () => {
+    expect(recommendSize("Eid-ul-Fitr", sizes)?.name).toBe("Big");
+    expect(recommendSize("Pohela Boishakh", sizes)?.name).toBe("Moderate");
+    expect(recommendSize("Mim's birthday", sizes)?.name).toBe("Small");
+  });
+  it("picks the biggest size when several match, and the middle one when none do", () => {
+    expect(recommendSize("Durga Puja", sizes)?.name).toBe("Big");
+    expect(recommendSize("Songkran", sizes)?.name).toBe("Moderate");
+  });
+  it("typical cost is a share of one month's safe baseline, rounded to ৳500", () => {
+    // Rafi: safe baseline ৳45,000 → Big (60%) ৳27,000, Moderate (30%) ৳13,500, Small (10%) ৳4,500
+    expect(formatBDT(typicalFestivalCost(toPaisa("45000"), 60))).toBe("৳27,000");
+    expect(formatBDT(typicalFestivalCost(toPaisa("45000"), 30))).toBe("৳13,500");
+    expect(formatBDT(typicalFestivalCost(toPaisa("45000"), 10))).toBe("৳4,500");
+  });
+});
+
+describe("money flow: pay yourself first, must-pays, weekly envelopes", () => {
+  it("puts each plan line in one of the 3 steps", () => {
+    expect(flowStep({ groupNo: 3, kind: "PLAN", locked: false })).toBe("save"); // emergency fund
+    expect(flowStep({ groupNo: 5, kind: "PLAN", locked: false })).toBe("save"); // a goal
+    expect(flowStep({ groupNo: 1, kind: "PLAN", locked: true })).toBe("must"); // rent
+    expect(flowStep({ groupNo: 2, kind: "PLAN", locked: true })).toBe("must"); // utilities (a bill)
+    expect(flowStep({ groupNo: 4, kind: "PLAN", locked: true })).toBe("must"); // loan EMI
+    expect(flowStep({ groupNo: 2, kind: "PLAN", locked: false })).toBe("envelope"); // groceries
+    expect(flowStep({ groupNo: 6, kind: "PLAN", locked: false })).toBe("envelope"); // eating out
+  });
+
+  it("makes 4 envelopes: 1–7, 8–14, 15–21 and 22 to the end", () => {
+    expect(envelopeWeeks(30).map((w) => `${w.from}-${w.to}`)).toEqual(["1-7", "8-14", "15-21", "22-30"]);
+    expect(envelopeWeeks(28).at(-1)).toMatchObject({ from: 22, to: 28 });
+  });
+
+  it("shares the money by days, and an overspent week does not borrow from the next", () => {
+    // Rafi, November (30 days): ৳13,000 of groceries, transport, eating out and shopping; today is the 9th.
+    const e = envelopes(tk(13000), 30, [tk(8000), tk(2120)], 9);
+    expect(e.map((x) => formatBDT(x.planned))).toEqual(["৳3,030", "৳3,030", "৳3,030", "৳3,910"]);
+    expect(e[0]).toMatchObject({ state: "done", over: tk(4970), left: 0n });
+    expect(e[1]).toMatchObject({ state: "now", left: tk(910) });
+    expect(e[2]).toMatchObject({ state: "next", planned: tk(3030), left: tk(3030) }); // untouched by week 1
+  });
+
+  it("saves first, but never the money still needed for must-pays", () => {
+    expect(saveNow(tk(7000), tk(27110), tk(12400))).toBe(tk(7000));
+    expect(saveNow(tk(7000), tk(15000), tk(12400))).toBe(tk(2600)); // keep rent money
+    expect(saveNow(tk(7000), tk(10000), tk(12400))).toBe(0n);
   });
 });

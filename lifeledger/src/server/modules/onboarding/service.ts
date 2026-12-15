@@ -196,7 +196,7 @@ export async function applyLifeEvent(userId: string, patch: LifeEventPatch, note
 
 const EMPTY: Answers = {
   income: { type: "SALARY", sources: [], lowestMonth: 0, typicalMonth: 0 },
-  household: { marital: "Single", parents: 0, children: 0, siblings: 0, monthlySupport: 0, sharesHousehold: false },
+  household: { marital: "Single", parents: 0, children: 0, siblings: 0, monthlySupport: 0, sharesHousehold: false, taxpayer: "GENERAL" },
   housing: { type: "FAMILY", rent: 0, city: "Dhaka" },
   obligations: { essentials: 0, utilities: 0, other: 0 },
   savings: { emergencyFund: 0, wallets: 0, dps: 0, gold: 0, land: 0, other: 0 },

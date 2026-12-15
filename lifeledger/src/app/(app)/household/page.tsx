@@ -12,7 +12,7 @@ export default async function HouseholdPage() {
   const user = await pageUser();
   const [data, wallets, categories] = await Promise.all([household.overview(user.id), tracker.listWallets(user.id), tracker.listCategories()]);
   const h = data.household;
-  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, type: w.type, account: w.account, balanceText: w.balanceText }));
   const expenseCategories = categories.filter((c) => c.kind === "EXPENSE" && (c.bucket === "ESSENTIALS" || c.bucket === "DISCRETIONARY")).map((c) => c.name);
 
   return (

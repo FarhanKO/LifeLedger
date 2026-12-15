@@ -56,6 +56,8 @@ async function main() {
     { name: "Remittance", kind: "INCOME", icon: "globe" },
     { name: "Festival bonus", kind: "INCOME", icon: "gift" },
     { name: "Family support received", kind: "INCOME", icon: "hand-heart" },
+    { name: "Interest & profit", kind: "INCOME", icon: "percent" }, // bank, DPS and savings-certificate profit (taxable)
+    { name: "Rental income", kind: "INCOME", icon: "building" }, // rent received (taxable)
     { name: "Other income", kind: "INCOME", icon: "circle-plus" },
     // Dhar-Dena (peer money). Lending is a receivable and borrowed cash is not income, so the cash-flow analysis
     // and the insights engine treat these four separately.
@@ -278,16 +280,24 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
   await prisma.budgetTemplate.createMany({
     data: templates.map(([lifeStage, groceriesPct, transportPct, savingsCapPct, eatingOutShare, shoppingShare, funShare]) => ({ lifeStage, groceriesPct, transportPct, savingsCapPct, eatingOutShare, shoppingShare, funShare })),
   });
-  // Festival cost templates (shares add up to 100%).
-  const festivalTemplates: [string, [string, number, string][]][] = [
-    ["Eid-ul-Fitr", [["Shopping", 40, "ink"], ["Travel", 25, "blue"], ["Salami/Eidi", 25, "violet"], ["Gifts", 10, "amber"]]],
-    ["Eid-ul-Adha", [["Qurbani share", 60, "ink"], ["Butcher & processing", 10, "blue"], ["Travel", 10, "violet"], ["Gifts & meat sharing", 20, "amber"]]],
-    ["Durga Puja", [["Clothes", 35, "ink"], ["Puja contribution", 20, "blue"], ["Food & sweets", 25, "violet"], ["Gifts", 20, "amber"]]],
-    ["Pohela Boishakh", [["Clothes", 40, "ink"], ["Food", 35, "blue"], ["Outings", 25, "violet"]]],
-    ["Christmas", [["Gifts", 40, "ink"], ["Food", 35, "blue"], ["Church & charity", 10, "violet"], ["Decorations", 15, "amber"]]],
+  // Festival cost templates by size (shares add up to 100%). Keywords in a festival's name pick the recommended size;
+  // budgetPct = typical cost as a share of one month's safe baseline. Same rows as migration 20261216130000.
+  const festivalTemplates: [string, string, number, string[], [string, number, string][]][] = [
+    ["Small", "A day at home: food, a few gifts", 10,
+      ["birthday", "anniversary", "iftar", "milad", "shab", "new year", "valentine", "mother", "father", "graduation", "housewarming", "picnic", "party", "saraswati", "lakshmi", "kali", "purnima"],
+      [["Food & treats", 45, "ink"], ["Gifts", 35, "blue"], ["Other", 20, "violet"]]],
+    ["Moderate", "New clothes, guests and outings in town", 30,
+      ["boishakh", "pohela", "christmas", "diwali", "holi", "easter", "thanksgiving", "victory", "independence", "ekushe", "nobanno", "chaand raat", "aqiqah", "engagement", "holud", "reunion"],
+      [["Clothes & shopping", 35, "ink"], ["Food & hosting", 30, "blue"], ["Gifts & giving", 20, "violet"], ["Outings", 15, "amber"]]],
+    ["Big", "Travel home, shopping for the family, salami or a sacrifice", 60,
+      ["eid", "qurbani", "durga", "wedding", "biye", "hajj", "umrah", "puja vacation", "family trip"],
+      [["Shopping", 35, "ink"], ["Travel", 25, "blue"], ["Gifts & salami", 25, "violet"], ["Food & hosting", 15, "amber"]]],
   ];
   await prisma.festivalTemplate.createMany({
-    data: festivalTemplates.map(([name, parts], sortOrder) => ({ name, sortOrder, components: parts.map(([label, percent, color]) => ({ label, percent, color })) })),
+    data: festivalTemplates.map(([name, description, budgetPct, keywords, parts], sortOrder) => ({
+      id: `festival-size-${name.toLowerCase()}`, name, description, budgetPct, keywords, sortOrder,
+      components: parts.map(([label, percent, color]) => ({ label, percent, color })),
+    })),
   });
 
   // November budget (planned as on the screen). "Spent" is never stored: it is read from November's transactions.
@@ -311,7 +321,7 @@ async function seedOtherMembers(userId: string, counsellorUserId: string, mimId:
   // Eid-ul-Fitr vault: ৳18,000 already set aside when the plan was made (bonuses and top-ups are added from the tracker).
   await prisma.festival.create({
     data: {
-      userId, name: "Eid-ul-Fitr", date: day(2027, 3, 10), openingVault: tk(18000), template: "Eid-ul-Fitr", createdAt: dhaka(2026, 10, 1),
+      userId, name: "Eid-ul-Fitr", date: day(2027, 3, 10), openingVault: tk(18000), template: "Big", createdAt: dhaka(2026, 10, 1),
       shares: [{ label: "Shopping", percent: 40, color: "ink" }, { label: "Travel", percent: 25, color: "blue" }, { label: "Salami/Eidi", percent: 25, color: "violet" }, { label: "Gifts", percent: 10, color: "amber" }],
     },
   });
@@ -639,6 +649,7 @@ async function seedModule3(userId: string, w: Record<string, string>, cat: Recor
       slabs: [{ width: 100000, ratePct: 5 }, { width: 400000, ratePct: 10 }, { width: 500000, ratePct: 15 }, { width: 500000, ratePct: 20 }, { width: 2000000, ratePct: 25 }, { width: null, ratePct: 30 }],
       salaryExemptCap: tk(450000), rebateIncomePct: 3, rebateInvestPct: 15, rebateCap: tk(1000000),
       minimumTax: { DHAKA_CTG: 5000, OTHER_CITY: 4000, ELSEWHERE: 3000 },
+      freelanceExempt: true, // Sixth Schedule: individual IT-enabled-services income through banks is tax-free until 30 June 2027
     },
   });
   const options = [
@@ -663,7 +674,7 @@ async function seedModule3(userId: string, w: Record<string, string>, cat: Recor
   ];
   await prisma.investmentProvider.createMany({ data: providers.map((p, i) => ({ ...p, sortOrder: i })) });
   // Rafi's tax profile (freelance income projected for the year) and his DPS so far this fiscal year.
-  await prisma.taxProfile.create({ data: { userId, fiscalYear: "2026-27", grossSalary: 0n, festivalBonus: 0n, businessIncome: tk(649200), otherIncome: 0n, category: "GENERAL", location: "DHAKA_CTG" } });
+  await prisma.taxProfile.create({ data: { userId, fiscalYear: "2026-27", grossSalary: 0n, festivalBonus: 0n, businessIncome: 0n, freelanceIncome: tk(649200), otherIncome: 0n, category: "GENERAL", location: "DHAKA_CTG" } });
   await prisma.investment.createMany({
     data: [7, 8, 9, 10].map((m) => ({ userId, fiscalYear: "2026-27", optionKey: "DPS", amount: tk(5000), madeOn: day(2026, m, 28), note: "Monthly DPS", createdAt: dhaka(2026, m, 28) })),
   });

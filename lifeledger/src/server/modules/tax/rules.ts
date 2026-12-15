@@ -12,8 +12,14 @@ export type TaxYearRules = {
   rebateInvestPct: number;
   rebateCap: Paisa;
   minimumTax: Record<string, number>;
+  freelanceExempt: boolean; // the law exempts individual freelance (IT-enabled services) income this year
 };
-export type TaxInputs = { grossSalary: Paisa; festivalBonus: Paisa; businessIncome: Paisa; otherIncome: Paisa; category: string; location: string };
+export type TaxInputs = {
+  grossSalary: Paisa; festivalBonus: Paisa; businessIncome: Paisa; freelanceIncome: Paisa; otherIncome: Paisa;
+  taxPaid: Paisa; // already paid this year (deducted at source or advance tax)
+  freelanceClaim: boolean; // the user says their freelance income qualifies (paid through a bank)
+  category: string; location: string;
+};
 
 const tk = (n: number) => toPaisa(n.toFixed(2));
 const min = (...v: Paisa[]) => v.reduce((a, b) => (b < a ? b : a));
@@ -23,10 +29,13 @@ export function salaryExemption(salary: Paisa, cap: Paisa): Paisa {
   return min(salary / 3n, cap);
 }
 
+/** Taxable income: salary after its exemption + business + other income + freelance income, unless the year has the
+ *  freelance exemption and the user claims it (the app cannot check the conditions, so it is never assumed). */
 export function taxableIncome(i: TaxInputs, y: TaxYearRules) {
   const salary = i.grossSalary + i.festivalBonus;
   const exemption = salaryExemption(salary, y.salaryExemptCap);
-  return { salary, exemption, taxable: salary - exemption + i.businessIncome + i.otherIncome };
+  const freelanceExempt = y.freelanceExempt && i.freelanceClaim ? i.freelanceIncome : 0n;
+  return { salary, exemption, freelanceExempt, taxable: salary - exemption + i.businessIncome + i.otherIncome + i.freelanceIncome - freelanceExempt };
 }
 
 /** Progressive NBR slabs: the first part (tax-free limit for the taxpayer's category) at 0%, then each slab's rate. */
@@ -51,7 +60,7 @@ export function rebate(taxable: Paisa, invested: Paisa, y: TaxYearRules): Paisa 
   return min((taxable * BigInt(y.rebateIncomePct)) / 100n, (invested * BigInt(y.rebateInvestPct)) / 100n, y.rebateCap);
 }
 
-/** The full calculation: gross tax → rebate → tax payable (never below the minimum tax once income is taxable). */
+/** The full calculation: gross tax → rebate → tax payable (never below the minimum tax once income is taxable) → minus tax already paid. */
 export function computeTax(i: TaxInputs, y: TaxYearRules, invested: Paisa) {
   const t = taxableIncome(i, y);
   const taxFree = tk(y.taxFree[i.category] ?? y.taxFree.GENERAL);
@@ -60,10 +69,13 @@ export function computeTax(i: TaxInputs, y: TaxYearRules, invested: Paisa) {
   const maxUseful = slabs.gross > minimum ? slabs.gross - minimum : 0n; // a rebate can't push tax below the minimum
   const r = min(rebate(t.taxable, invested, y), maxUseful);
   const payable = t.taxable > taxFree ? (slabs.gross - r > minimum ? slabs.gross - r : minimum) : 0n;
+  // Tax already paid comes off what is payable; paying more than the year's tax leaves a refund to claim.
+  const due = payable > i.taxPaid ? payable - i.taxPaid : 0n;
+  const refund = i.taxPaid > payable ? i.taxPaid - payable : 0n;
   // Investment that earns the biggest useful rebate: rebate ÷ 15% (capped by 3% of income, ৳10 lakh and the minimum tax).
   const bestRebate = min(rebate(t.taxable, t.taxable * 100n, y), maxUseful);
   const investForBest = ceilTo((bestRebate * 100n) / BigInt(y.rebateInvestPct), 10_000n);
-  return { ...t, taxFree, slabs: slabs.rows, gross: slabs.gross, minimum, rebate: r, payable, bestRebate, investForBest };
+  return { ...t, taxFree, slabs: slabs.rows, gross: slabs.gross, minimum, rebate: r, payable, paid: i.taxPaid, due, refund, bestRebate, investForBest };
 }
 
 export type RiskProfile = "CONSERVATIVE" | "BALANCED" | "GROWTH";

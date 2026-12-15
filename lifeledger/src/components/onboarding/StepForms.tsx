@@ -118,6 +118,12 @@ export function HouseholdStep({ value, onChange }: Props<"household">) {
           <Money label="Money you send them each month (total)" value={value.monthlySupport} onChange={(monthlySupport) => onChange({ ...value, monthlySupport })} />
         </div>
       )}
+      <p className="mt-6 text-[15px] font-medium">For tax: does any of these apply to you?</p>
+      <p className="text-xs text-secondary">Each one has a higher tax-free limit in the tax planner.</p>
+      <Choice value={value.taxpayer ?? "GENERAL"} onChange={(taxpayer) => onChange({ ...value, taxpayer })} options={[
+        { value: "GENERAL", label: "None of these" }, { value: "WOMAN_SENIOR", label: "Woman, or 65 or older" },
+        { value: "DISABLED", label: "Person with a disability" }, { value: "FREEDOM_FIGHTER", label: "Gazetted freedom fighter" },
+      ]} />
       <label className={cx(box, "mt-4 flex items-center justify-between gap-4")}>
         <span><b className="block text-[15px] font-medium">Do you share household costs with a partner or flatmate?</b><span className="text-xs text-secondary">We&apos;ll set up shared bills and fair splits later in Household.</span></span>
         <button type="button" onClick={() => onChange({ ...value, sharesHousehold: !value.sharesHousehold })} className={cx("flex h-7 w-12 shrink-0 items-center rounded-full p-0.5", value.sharesHousehold ? "justify-end bg-ink" : "bg-line")} aria-label="Shares household costs" aria-pressed={value.sharesHousehold}><span className="size-6 rounded-full bg-white" /></button>

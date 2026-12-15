@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
+import { ExpandCard, WhenOpen } from "@/components/ui/ExpandCard";
 import { Button, Chip, Empty, IconTile, Notice, Progress, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type * as debtService from "@/server/modules/debt/service";
@@ -37,31 +38,37 @@ export function DebtCards({ debts, wallets }: { debts: Debt[]; wallets: WalletOp
       <Notice>{error}</Notice>
       <div className="grid gap-3 md:grid-cols-2">
         {debts.map((d) => (
-          <div key={d.id} className={cx("rounded-inner bg-white p-4", d.closed && "opacity-70")}>
+          // Lender, next date, name, what is left, the bar and the three pay buttons; pointing at it or a click opens
+          // the loan type and rate, the installment, how much is repaid, and Edit / Delete.
+          <ExpandCard key={d.id} as="div" bare hover className={cx("rounded-inner bg-white p-4", d.closed && "opacity-70")}>
             <div className="flex items-start gap-3">
               <IconTile name={kindOf(d.kind).icon} className="!bg-card" />
               <div className="min-w-0 flex-1">
+                <p className="text-xs text-secondary">{d.lender}</p>
                 <p className="truncate font-semibold">{d.name}</p>
-                <p className="text-xs text-secondary">{d.lender} · {kindOf(d.kind).label} · {d.rateText} a year</p>
+                <WhenOpen><p className="text-xs text-secondary">{kindOf(d.kind).label} · {d.rateText} a year</p></WhenOpen>
               </div>
               {d.closed ? <Chip tone="green" dot>Paid off</Chip> : d.nextDue && <Chip tone={d.nextDue.status === "OVERDUE" ? "red" : "neutral"} className="!bg-card">Next {d.nextDue.label}</Chip>}
             </div>
             <div className="mt-4 flex items-end justify-between gap-2">
               <div>
-                <p className="text-xs text-secondary">Left to pay</p>
+                <WhenOpen><p className="text-xs text-secondary">Left to pay</p></WhenOpen>
                 <p className="num text-2xl font-bold">{d.balanceText}</p>
               </div>
-              <p className="text-right text-xs text-secondary">{d.installmentText} / month<br />of {d.principalText} borrowed</p>
+              <WhenOpen inline className="text-right text-xs text-secondary">{d.installmentText} / month<br />of {d.principalText} borrowed</WhenOpen>
             </div>
             <Progress value={d.paidPercent} className="mt-3 !bg-card" barClass="bg-green" />
-            <p className="mt-2 text-xs text-nav">
-              {d.paidPercent}% repaid · {d.payoff.months === null ? d.payoff.label : `debt-free by ${d.payoff.label} · ${d.payoff.interestText} interest still to pay`}
-            </p>
+            <WhenOpen>
+              <p className="mt-2 text-xs text-nav">
+                {d.paidPercent}% repaid · {d.payoff.months === null ? d.payoff.label : `debt-free by ${d.payoff.label} · ${d.payoff.interestText} interest still to pay`}
+              </p>
+            </WhenOpen>
             {!d.closed && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {d.billId && <Button size="sm" variant="primary" icon="check" onClick={() => setPaying({ debt: d, extra: false })}>Pay installment</Button>}
                 <Button size="sm" variant="soft" icon="plus" onClick={() => setPaying({ debt: d, extra: true })}>Pay extra</Button>
                 <Button size="sm" icon="list-checks" onClick={() => setSchedule(d)}>Schedule</Button>
+                <WhenOpen inline className="flex gap-2">
                 <button className="grid size-9 place-items-center rounded-[12px] border border-line hover:bg-card" aria-label={`Edit ${d.name}`} onClick={() => setEditing(d)}><Icon name="pencil" size={15} /></button>
                 <button
                   className="grid size-9 place-items-center rounded-[12px] border border-line text-red hover:bg-red-bg"
@@ -70,9 +77,11 @@ export function DebtCards({ debts, wallets }: { debts: Debt[]; wallets: WalletOp
                 >
                   <Icon name="trash" size={15} />
                 </button>
+                </WhenOpen>
               </div>
             )}
             {d.payments.length > 0 && (
+              <WhenOpen>
               <details className="mt-3 text-xs">
                 <summary className="cursor-pointer text-secondary">Latest payments</summary>
                 <ul className="mt-2 space-y-1">
@@ -81,8 +90,9 @@ export function DebtCards({ debts, wallets }: { debts: Debt[]; wallets: WalletOp
                   ))}
                 </ul>
               </details>
+              </WhenOpen>
             )}
-          </div>
+          </ExpandCard>
         ))}
       </div>
       {paying && <PayModal debt={paying.debt} extra={paying.extra} wallets={wallets} onClose={() => setPaying(null)} />}

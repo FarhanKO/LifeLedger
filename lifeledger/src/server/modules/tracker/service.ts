@@ -30,8 +30,13 @@ export function toWalletDto(w: Wallet) {
     w.type === "MOBILE" ? `••• ${w.mask ?? ""} · ${w.label ?? "Mobile wallet"}`
     : w.type === "BANK" ? `${w.label ?? "Account"} ••• ${w.mask ?? ""}`
     : (w.label ?? "In hand");
-  return { id: w.id, name: w.name, type: w.type, subtitle, balance: toTaka(w.balance), balanceText: formatBDT(w.balance) };
+  // One short line for the account list: "Current ••4021", "Personal ••458", or the type when nothing is set.
+  const account = [w.label, w.mask && `••${w.mask}`].filter(Boolean).join(" ") || (w.type === "CASH" ? "In hand" : w.type === "MOBILE" ? "Mobile wallet" : "Account");
+  return { id: w.id, name: w.name, type: w.type, subtitle, account, label: w.label, mask: w.mask, displayName: w.name, balance: toTaka(w.balance), balanceText: formatBDT(w.balance) };
 }
+
+/** Which card a wallet is shown on: every bank account on one "Bank" card; cash and mobile wallets by name. */
+const groupKey = (w: { type: string; name: string }) => (w.type === "BANK" ? "bank" : w.name.trim().toLowerCase());
 
 export function toTransactionDto(tx: TxWithRelations) {
   const day = dhakaDay(tx.occurredAt);
@@ -63,11 +68,31 @@ export function toTransactionDto(tx: TxWithRelations) {
 export async function listWallets(userId: string) {
   const wallets = await repo.findWallets(userId);
   const total = sumPaisa(wallets.map((w) => w.balance));
-  return { count: wallets.length, total: toTaka(total), totalText: formatBDT(total), wallets: wallets.map(toWalletDto) };
+  const dtos = wallets.map(toWalletDto);
+  // One card per group, in the wallets' own order: Cash, bKash, Nagad, and one "Bank" card for every bank account.
+  // The Bank card is always there, so a first bank account can be added from it.
+  const groups = new Map<string, typeof dtos>([["bank", []]]);
+  for (const w of dtos) groups.set(groupKey(w), [...(groups.get(groupKey(w)) ?? []), w]);
+  // Two accounts with the same name need telling apart in drop-downs: "DBBL Bank Current ••4021".
+  const sameName = (w: (typeof dtos)[number]) => dtos.filter((o) => o.name.toLowerCase() === w.name.toLowerCase()).length > 1;
+  for (const w of dtos) if (sameName(w)) w.displayName = `${w.name} ${w.account}`;
+  const bank = groups.get("bank")!;
+  groups.delete("bank");
+  groups.set("bank", bank); // the Bank card goes last
+  return {
+    count: wallets.length, total: toTaka(total), totalText: formatBDT(total), wallets: dtos,
+    groups: [...groups.entries()].map(([key, accounts]) => {
+      const sum = sumPaisa(wallets.filter((w) => groupKey(w) === key).map((w) => w.balance));
+      return { key, name: key === "bank" ? "Bank" : accounts[0].name, type: key === "bank" ? ("BANK" as const) : accounts[0].type, totalText: formatBDT(sum), accounts };
+    }),
+  };
 }
 
 export async function createWallet(userId: string, input: { name: string; type: Wallet["type"]; label?: string; mask?: string; openingBalance: Paisa }) {
-  if (await repo.findWalletByName(userId, input.name)) throw new ApiError(409, `You already have a wallet called ${input.name}`);
+  // The same name is fine for a second account, as long as the last digits tell them apart.
+  if (await repo.findWalletByAccount(userId, input.name, input.mask ?? null)) {
+    throw new ApiError(409, input.mask ? `You already have a ${input.name} account ending ${input.mask}` : `You already have ${input.name} — add the last digits to tell the two accounts apart`);
+  }
   const count = (await repo.findWallets(userId)).length;
   const wallet = await prisma.wallet.create({
     data: { userId, name: input.name, type: input.type, label: input.label, mask: input.mask, balance: input.openingBalance, sortOrder: count },
@@ -76,27 +101,39 @@ export async function createWallet(userId: string, input: { name: string; type: 
 }
 
 export async function updateWallet(userId: string, id: string, patch: { name?: string; label?: string; mask?: string }) {
-  if (!(await repo.findWallet(userId, id))) throw notFound("Wallet");
-  if (patch.name) {
-    const clash = await repo.findWalletByName(userId, patch.name);
-    if (clash && clash.id !== id) throw new ApiError(409, `You already have a wallet called ${patch.name}`);
+  const wallet = await repo.findWallet(userId, id);
+  if (!wallet) throw notFound("Wallet");
+  if (patch.name || patch.mask) {
+    const clash = await repo.findWalletByAccount(userId, patch.name ?? wallet.name, patch.mask ?? wallet.mask);
+    if (clash && clash.id !== id) throw new ApiError(409, `You already have that ${patch.name ?? wallet.name} account`);
   }
   return toWalletDto(await prisma.wallet.update({ where: { id }, data: patch }));
 }
 
-/** A wallet can only be deleted while nothing points at it (its history would otherwise be lost). */
+/**
+ * Close an account. With no history it is simply deleted. With history it is kept but hidden (closedAt), so past
+ * entries still show where the money went. It must be empty first, or the money would vanish from your total,
+ * and no active bill may still be paid from it.
+ */
 export async function deleteWallet(userId: string, id: string) {
   const wallet = await repo.findWallet(userId, id);
-  if (!wallet) throw notFound("Wallet");
-  const [transactions, bills] = await Promise.all([
+  if (!wallet || wallet.closedAt) throw notFound("Wallet");
+  const [transactions, transfers, bills] = await Promise.all([
     prisma.transaction.count({ where: { walletId: id } }),
-    prisma.bill.count({ where: { walletId: id } }),
+    prisma.walletTransfer.count({ where: { OR: [{ fromWalletId: id }, { toWalletId: id }] } }),
+    prisma.bill.count({ where: { walletId: id, active: true } }),
   ]);
-  if (transactions > 0 || bills > 0) {
-    throw new ApiError(409, `${wallet.name} has ${transactions} transactions and ${bills} bills — move or delete them first`);
+  if (transactions === 0 && transfers === 0 && bills === 0) {
+    await prisma.wallet.delete({ where: { id } }); // nothing points at it: delete (its recurring rules go too)
+    return { deleted: id, closed: false, name: wallet.name };
   }
-  await prisma.wallet.delete({ where: { id } }); // its recurring rules are removed too (cascade)
-  return { deleted: id, name: wallet.name };
+  if (wallet.balance !== 0n) throw new ApiError(409, `${wallet.name} still holds ${formatBDT(wallet.balance)} — move it to another wallet first`);
+  if (bills > 0) throw new ApiError(409, `${bills} bill${bills === 1 ? " is" : "s are"} paid from ${wallet.name} — change ${bills === 1 ? "its" : "their"} wallet first`);
+  await prisma.$transaction([
+    prisma.wallet.update({ where: { id }, data: { closedAt: new Date() } }),
+    prisma.recurringRule.updateMany({ where: { walletId: id }, data: { active: false } }), // nothing new lands in it
+  ]);
+  return { deleted: id, closed: true, name: wallet.name };
 }
 
 export async function listCategories() {
@@ -778,6 +815,16 @@ export async function spendingByCategory(userId: string, from: Date, to: Date, b
   });
   const names = new Map((await repo.findCategories()).map((c) => [c.id, c.name]));
   return Object.fromEntries(rows.map((r) => [names.get(r.categoryId) ?? "Other", r._sum.amount ?? 0n]));
+}
+
+/** Expenses in these categories between two days (for spotting a bill paid straight from Transactions). */
+export async function expensesIn(userId: string, categoryIds: string[], from: Date, to: Date) {
+  const rows = await prisma.transaction.findMany({
+    where: { userId, type: "EXPENSE", categoryId: { in: categoryIds }, occurredAt: { gte: dhakaStart(from), lt: dhakaStart(to) } },
+    select: { id: true, categoryId: true, amount: true, occurredAt: true },
+    orderBy: { occurredAt: "asc" },
+  });
+  return rows.map((r) => ({ id: r.id, categoryId: r.categoryId, amount: r.amount, day: dhakaDay(r.occurredAt) }));
 }
 
 /**

@@ -1,5 +1,6 @@
 // 05 · Emergency Fund & Cash-Runway Analyzer + Resilience Score (Member 3 · Taufiqur Rahman).
 // Every number comes from the emergency service, which reads the assessment and the tracker.
+// Each card shows its headline; pointing at it opens the rest, a click keeps it open, another click closes it.
 import { MoneyLineChart } from "@/components/charts/Charts";
 import { Gauge } from "@/components/charts/Gauge";
 import { FundButton } from "@/components/emergency/FundActions";
@@ -8,7 +9,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Progress, cx } from "@/components/ui/primitives";
-import { Reveal } from "@/components/ui/Reveal";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { monthKey, today } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as emergency from "@/server/modules/emergency/service";
@@ -61,11 +62,15 @@ export default async function EmergencyFundPage() {
     <>
       {header}
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
-        <Card hero className="!p-7">
-          <p className="caption !text-secondary">Your emergency-fund target</p>
+        <ExpandCard hero hover className="!p-7">
+          <div className="flex items-start justify-between gap-3">
+            <p className="caption !text-secondary">{ef.ownTarget ? "Your own emergency-fund target" : "Your emergency-fund target"}</p>
+            <FundButton kind="target" size="sm" className="!h-8 shrink-0 !px-3 !text-xs"
+              plan={{ target: ef.target, suggested: ef.suggested, suggestedText: ef.suggestedText, ownTarget: ef.ownTarget, planMonths: ef.planMonths }} />
+          </div>
           <p className="mt-2 flex flex-wrap items-baseline gap-3">
             <span className="num text-[40px] font-bold leading-none">{ef.targetText}</span>
-            <span className="text-sm text-nav">= {ef.months.total} months × {ef.essentialsText} essentials</span>
+            <span className="text-sm text-nav">{ef.ownTarget ? `Suggested ${ef.suggestedText} (${ef.months.total} months × ${ef.essentialsText})` : `= ${ef.months.total} months × ${ef.essentialsText} essentials`}</span>
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-2 text-xs">
             <Formula big={`${ef.months.base} months`} small="Base" />
@@ -80,17 +85,20 @@ export default async function EmergencyFundPage() {
           <Progress value={ef.savedPercent} className="mt-2 h-3" />
           <div className="mt-5 grid grid-cols-1 gap-4 text-xs text-secondary sm:grid-cols-3">
             <p>Gap<b className="num mt-1 block text-lg text-primary">{ef.gapText}</b></p>
-            <p>Monthly saving needed<b className="num mt-1 block text-lg text-primary">{ef.monthlyNeededText} for 12 months</b></p>
+            <p>Monthly saving needed<b className="num mt-1 block text-lg text-primary">{ef.monthlyNeededText} for {ef.planMonths} months</b></p>
             <p>Ready by<b className="mt-1 block text-lg text-primary">{ef.readyBy}</b></p>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/70 pt-4 text-[11px] text-nav">
-            <span className="flex items-center gap-1.5"><Icon name="info" size={13} />From {ef.sources.assessment}</span>
-            <span>Wallets {ef.sources.wallets} · saved last 30 days {ef.sources.monthlySaving} (Transactions)</span>
-            <FundButton kind="opening" opening={ef.openingBalance} size="sm" className="!h-7 !px-2.5 !text-xs" />
-          </div>
-        </Card>
+          {/* Where the numbers come from: hidden until the card is opened */}
+          <WhenOpen>
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/70 pt-4 text-[11px] text-nav">
+              <span className="flex items-center gap-1.5"><Icon name="info" size={13} />From {ef.sources.assessment}</span>
+              <span>Wallets {ef.sources.wallets} · saved last 30 days {ef.sources.monthlySaving} (Transactions)</span>
+              <FundButton kind="opening" opening={ef.openingBalance} size="sm" className="!h-7 !px-2.5 !text-xs" />
+            </div>
+          </WhenOpen>
+        </ExpandCard>
 
-        <Card>
+        <ExpandCard hover>
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold">Resilience score</h2>
             {ef.score.change !== null && <Chip tone={ef.score.change >= 0 ? "green" : "red"} dot>{ef.score.change >= 0 ? "+" : ""}{ef.score.change} vs {ef.score.lastLabel}</Chip>}
@@ -99,10 +107,14 @@ export default async function EmergencyFundPage() {
           <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-nav">
             {ef.bands.map((b) => <span key={b.name} className="flex items-center gap-1.5"><span className={cx("size-2 rounded-full", DOT[b.tone])} />{b.name}</span>)}
           </div>
-          <p className="mt-3 text-xs text-secondary">Saved monthly · next snapshot {ef.score.nextSnapshot}</p>
-        </Card>
+          <ExpandLink label="Why this score?" hideLabel="Hide" className="mt-3" />
+          <WhenOpen>
+            <p className="mt-2 text-[13px] leading-5 text-nav">{ef.score.why}</p>
+            <p className="mt-2 text-xs text-secondary">Saved monthly · next snapshot {ef.score.nextSnapshot}</p>
+          </WhenOpen>
+        </ExpandCard>
 
-        <Card>
+        <ExpandCard hover>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Cash runway if income changes</h2>
             <Chip dot>Liquid savings {ef.liquidText}</Chip>
@@ -116,6 +128,8 @@ export default async function EmergencyFundPage() {
               </div>
             ))}
           </div>
+          <ExpandLink label="Show the 12-month chart" hideLabel="Hide the chart" className="mt-4" />
+          <WhenOpen>
           <div className="mt-4">
             <MoneyLineChart
               data={data}
@@ -131,11 +145,13 @@ export default async function EmergencyFundPage() {
           <div className="mt-2 flex flex-wrap gap-4 text-xs text-nav">
             <Legend color="bg-ink" label="Continues" /><Legend color="bg-amber" label="Falls 50%" /><Legend color="bg-red" label="Stops" /><Legend color="bg-green" label="Safe zone · 1 month" />
           </div>
-        </Card>
+          </WhenOpen>
+        </ExpandCard>
 
-        <Card>
+        <ExpandCard hover>
           <h2 className="text-lg font-semibold">What drives your score</h2>
-          <Reveal label={`See the ${ef.score.drivers.length} parts and the last 6 months`} hideLabel="Hide the breakdown" className="mt-3">
+          <ExpandLink label={`See the ${ef.score.drivers.length} parts and the last 6 months`} hideLabel="Hide the breakdown" className="mt-3" />
+          <WhenOpen className="pt-3">
           <div className="space-y-4">
             {ef.score.drivers.map((d) => (
               <div key={d.label}>
@@ -153,7 +169,7 @@ export default async function EmergencyFundPage() {
               </div>
             ))}
           </div>
-          </Reveal>
+          </WhenOpen>
           <div className="mt-4 rounded-inner bg-ink p-4 text-white">
             <p className="flex items-center gap-2 text-sm font-semibold"><Icon name="zap" size={16} />Best single action</p>
             <p className="mt-1.5 text-xs leading-5 text-white/80">{ef.bestAction.text}</p>
@@ -161,7 +177,7 @@ export default async function EmergencyFundPage() {
             {ef.bestAction.key === "CUT_SPENDING" && <Button size="sm" className="mt-3" href="/budget">Review the budget</Button>}
             {ef.bestAction.key === "PAY_DEBT" && <Button size="sm" className="mt-3" href="/transactions">Plan an extra payment</Button>}
           </div>
-        </Card>
+        </ExpandCard>
       </div>
     </>
   );
@@ -189,6 +205,12 @@ async function loadFund(userId: string) {
     const firstEmpty = s.path.indexOf(null);
     return [s.key, s.path.map((v, i) => (i === firstEmpty ? 0 : v))];
   })) as Record<"stops" | "half" | "continues", (number | null)[]>;
+  // "Why this score?": the strongest and weakest of the four parts, by share of their points (from the rules, no AI).
+  const share = (c: (typeof sc.components)[number]) => c.points / c.weight;
+  const ranked = [...sc.components].sort((a, b) => share(b) - share(a));
+  const [best, worst] = [ranked[0], ranked[ranked.length - 1]];
+  const why = `${sc.score} puts you in ${sc.band.name} (${sc.band.from}–${sc.band.to}). Your strongest part is ${best.label.toLowerCase()} — ${best.points.toFixed(1)} of ${best.weight} points. `
+    + `The weakest is ${worst.label.toLowerCase()} — ${worst.points.toFixed(1)} of ${worst.weight} points — so that is where your score can grow most.`;
   const monthLabel = (m: string | null) => (m ? new Date(`${m}-01T00:00:00Z`).toLocaleString("en-GB", { month: "long", timeZone: "UTC" }) : "");
   return {
     ...fund,
@@ -199,7 +221,7 @@ async function loadFund(userId: string) {
     bands: sc.bands.map((x) => ({ ...x, tone: BAND_TONE[x.name] })),
     bestAction: sc.bestAction,
     score: {
-      value: sc.score, band: sc.band, change: sc.change, lastLabel: monthLabel(sc.lastMonth), nextSnapshot: sc.nextSnapshot,
+      value: sc.score, band: sc.band, change: sc.change, why, lastLabel: monthLabel(sc.lastMonth), nextSnapshot: sc.nextSnapshot,
       drivers: sc.components.map((c) => ({ label: c.label, weight: c.weight, points: c.points, tone: DRIVER_TONE[c.key] })),
       history: [...hist.filter((h) => h.month < monthKey(today())).map((h) => ({ month: h.label, score: h.score })), { month: run.labels[0], score: sc.score }].slice(-6),
     },

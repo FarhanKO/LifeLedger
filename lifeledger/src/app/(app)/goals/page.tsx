@@ -7,7 +7,8 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, Empty, IconTile, Progress, cx, type Tone } from "@/components/ui/primitives";
-import { Reveal, ShowMore } from "@/components/ui/Reveal";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
+import { ShowMore } from "@/components/ui/Reveal";
 import { addDays, today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as goals from "@/server/modules/goals/service";
@@ -19,7 +20,7 @@ const STEP_ICON: Record<string, string> = { STARTER_EF: "shield", HIGH_DEBT: "ha
 export default async function GoalsPage() {
   const user = await pageUser();
   const [data, wallets] = await Promise.all([goals.list(user.id), tracker.listWallets(user.id)]);
-  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, type: w.type, account: w.account, balanceText: w.balanceText }));
   const minDate = ymd(addDays(today(), 1));
 
   return (
@@ -86,7 +87,8 @@ export default async function GoalsPage() {
           </div>
         )}
         {data.goals.map((g) => (
-          <Card key={g.id}>
+          // The goal, its numbers and bar; pointing at it or a click opens what it needs and how to catch up.
+          <ExpandCard key={g.id} hover>
             <div className="flex items-start gap-3">
               <IconTile name={g.icon} />
               <div className="min-w-0 flex-1">
@@ -106,7 +108,8 @@ export default async function GoalsPage() {
                 <span key={m.percent} className={cx("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white", m.reached ? "bg-violet" : "bg-line")} style={{ left: `${m.percent}%` }} title={`${m.percent}%`} />
               ))}
             </div>
-            <Reveal label="Details" hideLabel="Hide details" className="mt-3">
+            <ExpandLink label="Details" hideLabel="Hide details" className="mt-3" />
+            <WhenOpen className="pt-3">
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-[12px] bg-white p-3"><p className="text-secondary">Needs a month</p><b className="num text-sm">{g.requiredText}</b></div>
               <div className="rounded-[12px] bg-white p-3"><p className="text-secondary">Your plan gives</p><b className={cx("num text-sm", g.allocated < g.required && "text-amber")}>{g.allocatedText}</b></div>
@@ -122,14 +125,14 @@ export default async function GoalsPage() {
             {g.contributions.length > 0 && (
               <p className="mt-3 text-xs text-secondary">Latest: {g.contributions.map((c) => `${c.amountText} on ${c.label}`).join(" · ")}</p>
             )}
-            </Reveal>
+            </WhenOpen>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {g.status.key !== "DONE" && <ContributeButton goalId={g.id} name={g.name} suggested={g.required} wallets={walletOptions} />}
               <GoalFormButton kinds={data.kinds} minDate={minDate} goal={{ id: g.id, name: g.name, kind: g.kind, target: String(g.target), targetDate: g.targetDate, priority: String(g.priority) }} />
               <DeleteGoalButton goalId={g.id} name={g.name} />
               {g.lifeEventId && <Chip tone="violet" className="ml-auto">From a life event</Chip>}
             </div>
-          </Card>
+          </ExpandCard>
         ))}
       </div>
     </>

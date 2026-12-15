@@ -1,6 +1,6 @@
 // Member 1 · Farhan — Debt Manager & Dhar-Dena (IOU) Ledger + Lending Trust Score.
 // Server page: reads the debt service (which reconciles installments paid in the Payment Calendar) and the wallets.
-// Simple view: the totals and the DTI number; the DTI scale and the payoff comparison open on demand.
+// Cards show their headline; pointing at one or a click opens the rest (Detailed view opens them all).
 import { AddDebtButton, DebtCards } from "@/components/debts/DebtCards";
 import { IouLedger } from "@/components/debts/IouLedger";
 import { PayoffPlanner } from "@/components/debts/PayoffPlanner";
@@ -9,7 +9,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Card, Chip, type Tone } from "@/components/ui/primitives";
-import { Reveal } from "@/components/ui/Reveal";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { today, ymd } from "@/server/core/time";
 import { pageUser } from "@/server/engine/policy/auth";
 import * as bills from "@/server/modules/bills/service";
@@ -25,7 +25,7 @@ export default async function DebtsPage() {
   const linked = new Set(list.debts.map((d) => d.billId));
   // Bills that could be a loan installment and are not linked to a debt yet.
   const linkable = billList.filter((b) => b.active && !linked.has(b.id) && b.category.bucket === "DEBT").map((b) => ({ id: b.id, name: b.name, amountText: b.amountText }));
-  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, balanceText: w.balanceText }));
+  const walletOptions = wallets.wallets.map((w) => ({ id: w.id, name: w.name, type: w.type, account: w.account, balanceText: w.balanceText }));
   const t = list.totals;
 
   return (
@@ -53,21 +53,23 @@ export default async function DebtsPage() {
             </div>
           </div>
         </Card>
-        <Card>
+        {/* The DTI number; pointing at it or a click opens the installments-vs-income line and the 0–50% scale. */}
+        <ExpandCard hover>
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Debt-to-income</h2>
             <Chip tone={t.dtiBand.tone as Tone} dot>{t.dtiBand.label}</Chip>
           </div>
           <p className="num mt-3 text-[32px] font-bold leading-none">{t.dti}%</p>
+          <ExpandLink label="What does this mean?" hideLabel="Hide" className="mt-3" />
+          <WhenOpen>
           <p className="mt-2 text-sm text-nav">{t.installmentsText} of installments against a safe income of {t.incomeText} a month.</p>
-          <Reveal label="What does this mean?" hideLabel="Hide" className="mt-3">
-          <div className="relative mt-1 h-2 rounded-full bg-gradient-to-r from-green via-amber to-red">
+          <div className="relative mt-4 h-2 rounded-full bg-gradient-to-r from-green via-amber to-red">
             <span className="absolute -top-1 size-4 -translate-x-1/2 rounded-full border-[3px] border-ink bg-white" style={{ left: `${Math.min(100, t.dti * 2)}%` }} />
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-secondary"><span>0%</span><span>20%</span><span>40%</span><span>50%+</span></div>
           <p className="mt-4 flex items-start gap-1.5 text-xs text-secondary"><Icon name="info" size={13} className="mt-0.5 shrink-0" />{t.note}</p>
-          </Reveal>
-        </Card>
+          </WhenOpen>
+        </ExpandCard>
       </div>
 
       <Card className="mt-4">
@@ -76,15 +78,16 @@ export default async function DebtsPage() {
       </Card>
 
       {open.length > 0 && (
-        <Card className="mt-4">
+        <ExpandCard hover className="mt-4">
           <h2 className="text-lg font-semibold">Fastest way out</h2>
           <p className="mt-1 text-sm text-nav">
             With {plan.extraText} extra a month you are debt-free by <b className="text-primary">{plan.strategies.find((s) => s.key === plan.recommended)?.debtFreeLabel ?? "—"}</b>.
           </p>
-          <Reveal label="Compare Avalanche, Snowball and your own order" hideLabel="Hide the comparison" className="mt-3">
+          <ExpandLink label="Compare Avalanche, Snowball and your own order" hideLabel="Hide the comparison" className="mt-3" />
+          <WhenOpen className="pt-3">
             <PayoffPlanner initial={plan} debts={[...open].sort((a, b) => a.customOrder - b.customOrder).map((d) => ({ id: d.id, name: d.name }))} />
-          </Reveal>
-        </Card>
+          </WhenOpen>
+        </ExpandCard>
       )}
 
       <Card className="mt-4">

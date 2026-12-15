@@ -10,21 +10,36 @@ import { prisma } from "@/server/infra/db";
 import * as tracker from "@/server/modules/tracker/service";
 import * as repo from "./repo";
 import type { BillWithRelations } from "./repo";
-import { balanceCheck as checkBalance, dueDatesBetween, dueLabel, eventPlan, firstDueOnOrAfter, occurrenceStatus, recurrenceRule, type OccurrenceStatus } from "./rules";
+import { balanceCheck as checkBalance, dueDatesBetween, matchesPayment, dueLabel, eventPlan, firstDueOnOrAfter, occurrenceStatus, recurrenceRule, type OccurrenceStatus } from "./rules";
 import type { CreateBillInput, CreateEventInput, PayBillInput, UpdateBillInput, UpdateEventInput } from "./schemas";
 
 const FREQ_LABEL = { MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly" } as const;
 
 type Occurrence = { bill: BillWithRelations; dueOn: Date; status: OccurrenceStatus };
 
-/** Every occurrence of these bills in [from, to) with its paid / due / overdue status. */
+/**
+ * Every occurrence of these bills in [from, to) with its paid / due / overdue status.
+ * Paid = paid with "Pay" (a BillPayment) or recorded straight in Transactions (e.g. rent added there): see matchesPayment.
+ */
 async function occurrences(bills: BillWithRelations[], from: Date, to: Date): Promise<Occurrence[]> {
-  const payments = await repo.findPayments(bills.map((b) => b.id), from, to);
+  if (bills.length === 0) return [];
+  const [payments, spent] = await Promise.all([
+    repo.findPayments(bills.map((b) => b.id), addDays(from, -31), addDays(to, 31)),
+    tracker.expensesIn(bills[0].userId, [...new Set(bills.map((b) => b.categoryId))], addDays(from, -20), addDays(to, 10)),
+  ]);
   const paid = new Set(payments.map((p) => `${p.billId}|${ymd(p.dueOn)}`));
+  const used = new Set(payments.map((p) => p.transactionId)); // transactions that already paid a bill
   const t = today();
   return bills
     .flatMap((bill) =>
-      dueDatesBetween(bill, from, to).map((dueOn) => ({ bill, dueOn, status: occurrenceStatus(dueOn, paid.has(`${bill.id}|${ymd(dueOn)}`), t) })),
+      dueDatesBetween(bill, from, to).map((dueOn) => {
+        let isPaid = paid.has(`${bill.id}|${ymd(dueOn)}`);
+        if (!isPaid) {
+          const tx = spent.find((x) => matchesPayment(bill, dueOn, x, used));
+          if (tx) { used.add(tx.id); isPaid = true; }
+        }
+        return { bill, dueOn, status: occurrenceStatus(dueOn, isPaid, t) };
+      }),
     )
     .sort((a, b) => a.dueOn.getTime() - b.dueOn.getTime());
 }
@@ -435,7 +450,7 @@ export async function finishGoogleConnect(code: string, state: string) {
   // Counsellors and the admin (LifeLedger's own account) connect to create Google Meet rooms; they have
   // no bills, so the callback sends them back to their own page instead of /bills.
   const { role } = await prisma.user.findUniqueOrThrow({ where: { id: who.id }, select: { role: true } });
-  return { ...(await syncCalendar(who.id)), role };
+  return { ...(await syncCalendar(who.id)), role, userId: who.id };
 }
 
 export async function syncCalendar(userId: string) {
@@ -455,6 +470,31 @@ export async function syncCalendar(userId: string) {
   return { ...(await calendarStatus(userId)), pushed };
 }
 
+/** A dated item from another feature (goal, life event, festival, IOU) to put in Google Calendar. */
+export type CalendarDate = { key: string; title: string; description: string; date: Date };
+
+/**
+ * Push other features' dates to the connected calendar (the money calendar collects them in the engine layer).
+ * Each one is remembered by key, so a second sync updates it instead of adding a copy, and a date that is gone
+ * (goal deleted, IOU settled) is removed from the calendar too. Does nothing when no calendar is connected.
+ */
+export async function pushDates(userId: string, dates: CalendarDate[]) {
+  const link = await repo.findLink(userId);
+  if (!link) return { pushed: 0, removed: 0 };
+  const adapter = calendarFor(link);
+  const known = new Map((await prisma.calendarSyncItem.findMany({ where: { userId } })).map((x) => [x.key, x.externalId]));
+  for (const d of dates) {
+    const externalId = await adapter.upsert(link, { userId, externalId: known.get(d.key) ?? null, title: d.title, description: d.description, startsOn: d.date });
+    await prisma.calendarSyncItem.upsert({ where: { userId_key: { userId, key: d.key } }, create: { userId, key: d.key, externalId }, update: { externalId } });
+  }
+  const gone = [...known.keys()].filter((k) => !dates.some((d) => d.key === k));
+  for (const key of gone) {
+    await adapter.remove(link, known.get(key)!).catch(() => undefined);
+    await prisma.calendarSyncItem.delete({ where: { userId_key: { userId, key } } });
+  }
+  return { pushed: dates.length, removed: gone.length };
+}
+
 export async function disconnectCalendar(userId: string) {
   const link = await repo.findLink(userId);
   if (!link) throw new ApiError(409, "Google Calendar is not connected");
@@ -465,6 +505,9 @@ export async function disconnectCalendar(userId: string) {
   }
   await prisma.bill.updateMany({ where: { userId }, data: { calendarEventId: null } });
   await prisma.bigEvent.updateMany({ where: { userId }, data: { calendarEventId: null } });
+  // The other features' dates (goals, life events, festivals, IOUs) come off the calendar too.
+  for (const x of await prisma.calendarSyncItem.findMany({ where: { userId } })) await adapter.remove(link, x.externalId).catch(() => undefined);
+  await prisma.calendarSyncItem.deleteMany({ where: { userId } });
   await prisma.calendarLink.delete({ where: { userId } });
   return { connected: false, removedEvents: [...bills, ...events].filter((i) => i.calendarEventId).length };
 }

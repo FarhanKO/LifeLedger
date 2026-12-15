@@ -6,6 +6,7 @@ import { MyBookings, RateButton, STATUS_TONE } from "@/components/sessions/MyBoo
 import { ActionPlan, CancelButton, PayPanel, ShareCard } from "@/components/sessions/SessionParts";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
+import { ExpandCard, ExpandChevron, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
@@ -50,9 +51,12 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
       {params.payment === "success" && <Banner tone="green" icon="circle-check" text={`Payment validated by SSLCommerz — your session is ${d.statusLabel.toLowerCase()}${d.status === "CONFIRMED" ? " and it is in both calendars. Your counsellor starts the Google Meet call at the session time" : ""}.`} />}
       {params.payment === "failed" && <Banner tone="red" icon="x" text="The payment was not completed — nothing was charged and the booking is still waiting for payment. You can try again." />}
 
-      <Card className="mt-6">
+      {/* The latest step is the headline; every step opens on hover or click */}
+      <ExpandCard hover className="mt-6">
         <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Booking status</h2><Chip tone={STATUS_TONE[d.status]} dot>{d.statusLabel}</Chip></div>
         {d.followUpOf && <p className="mt-1 text-xs text-secondary">Follow-up to your session on <a className="font-medium text-blue" href={`/sessions?id=${d.followUpOf.id}`}>{d.followUpOf.when}</a></p>}
+        {d.timeline.length > 0 && <ExpandLink label={`Latest: ${d.timeline[d.timeline.length - 1].step} · see all ${d.timeline.length} steps`} hideLabel="Hide the steps" className="mt-2" />}
+        <WhenOpen>
         <ol className="mt-4 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {d.timeline.map((step, i) => {
             const bad = /cancel|declin|not completed/i.test(step.step);
@@ -64,7 +68,8 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
             );
           })}
         </ol>
-      </Card>
+        </WhenOpen>
+      </ExpandCard>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_384px]">
         <div className="space-y-4">
@@ -72,17 +77,20 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
           {/* Side by side on tablets and wide screens; stacked at 1024–1279 px, where this column is narrow. */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <UserCallCard d={d} />
-            <Card>
+            <ExpandCard hover>
               <p className="flex items-center gap-3 font-semibold">
                 <span className={cx("grid size-10 place-items-center rounded-[12px] bg-white", pay?.validated ? "text-green" : "text-amber")}><Icon name="banknote" size={18} /></span>
                 <span className="min-w-0">{pay ? (pay.validated ? (pay.status === "REFUNDED" ? "Payment refunded" : "Payment validated") : `Payment ${pay.statusLabel.toLowerCase()}`) : "Not paid yet"}<span className="block truncate text-xs font-normal text-secondary">{pay ? `TrxID ${pay.tranId}` : `Fee ${d.feeText}`}</span></span>
+                {pay && <ExpandChevron label="payment details" className="ml-auto" />}
               </p>
-              {pay && <p className="mt-3 text-xs text-nav">{pay.amountText} · {pay.methodLabel} via SSLCommerz ({pay.mode}){pay.validatedAt ? ` · ${pay.validatedAt}` : ""}</p>}
-              {pay?.refundText && <p className="mt-1 text-xs text-nav">Refunded {pay.refundText} · ref {pay.refundRefId}</p>}
-              {pay?.validated && <Chip tone="green" dot className="mt-2">IPN + validation API ✓</Chip>}
+              <WhenOpen>
+                {pay && <p className="mt-3 text-xs text-nav">{pay.amountText} · {pay.methodLabel} via SSLCommerz ({pay.mode}){pay.validatedAt ? ` · ${pay.validatedAt}` : ""}</p>}
+                {pay?.refundText && <p className="mt-1 text-xs text-nav">Refunded {pay.refundText} · ref {pay.refundRefId}</p>}
+                {pay?.validated && <Chip tone="green" dot className="mt-2">IPN + validation API ✓</Chip>}
+              </WhenOpen>
               {receiptReady && <a href={`/receipts/${pay.tranId}`} className="mt-2 block text-xs font-semibold text-blue">View receipt</a>}
               {!pay && d.status === "PENDING" && <p className="mt-3 text-xs text-nav">You pay once the counsellor accepts.</p>}
-            </Card>
+            </ExpandCard>
           </div>
           {d.can.pay && (
             <Card hero>

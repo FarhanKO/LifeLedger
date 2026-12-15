@@ -1,7 +1,7 @@
 "use client";
 // Buttons on the Emergency fund screen that change data or ask the server something:
 // Add to fund (POST contributions), Explain this (GET explain), auto-transfer (POST auto-transfer),
-// and the opening balance (PUT /api/emergency-fund). After a change the server page re-renders.
+// the opening balance and the user's own target (PUT /api/emergency-fund). After a change the server page re-renders.
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/components/api";
@@ -10,23 +10,27 @@ import { Button, Chip } from "@/components/ui/primitives";
 import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Wallet = { id: string; name: string; balanceText: string };
-type Kind = "add" | "explain" | "auto" | "opening";
+type Kind = "add" | "explain" | "auto" | "opening" | "target";
+/** The current plan, for the "Change target" dialog. */
+type Plan = { target: number; suggested: number; suggestedText: string; ownTarget: boolean; planMonths: number };
 
 const LABEL: Record<Kind, { text: string; icon: string; variant: "primary" | "soft" | "secondary" }> = {
   add: { text: "Add to fund", icon: "plus", variant: "primary" },
   explain: { text: "Explain this", icon: "ai", variant: "soft" },
   auto: { text: "Set up auto-transfer", icon: "refresh", variant: "secondary" },
   opening: { text: "Already saved before tracking?", icon: "pencil", variant: "secondary" },
+  target: { text: "Change target", icon: "target", variant: "secondary" },
 };
 
-export function FundButton({ kind, wallets = [], suggested = 0, opening = 0, size = "md", className }: { kind: Kind; wallets?: Wallet[]; suggested?: number; opening?: number; size?: "md" | "sm"; className?: string }) {
+export function FundButton({ kind, wallets = [], suggested = 0, opening = 0, plan, size = "md", className }: { kind: Kind; wallets?: Wallet[]; suggested?: number; opening?: number; plan?: Plan; size?: "md" | "sm"; className?: string }) {
   const [open, setOpen] = useState(false);
   const l = LABEL[kind];
   return (
     <>
       <Button variant={l.variant} icon={l.icon} size={size} className={className} onClick={() => setOpen(true)}>{l.text}</Button>
       {open && kind === "explain" && <ExplainModal onClose={() => setOpen(false)} />}
-      {open && kind !== "explain" && <MoneyModal kind={kind} wallets={wallets} suggested={suggested} opening={opening} onClose={() => setOpen(false)} />}
+      {open && kind === "target" && plan && <TargetModal plan={plan} onClose={() => setOpen(false)} />}
+      {open && kind !== "explain" && kind !== "target" && <MoneyModal kind={kind} wallets={wallets} suggested={suggested} opening={opening} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -50,7 +54,45 @@ function ExplainModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function MoneyModal({ kind, wallets, suggested, opening, onClose }: { kind: Exclude<Kind, "explain">; wallets: Wallet[]; suggested: number; opening: number; onClose: () => void }) {
+/** Set your own target and how many months to reach it in, or go back to the suggested target. */
+function TargetModal({ plan, onClose }: { plan: Plan; onClose: () => void }) {
+  const router = useRouter();
+  const [target, setTarget] = useState(String(plan.target));
+  const [months, setMonths] = useState(String(plan.planMonths));
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(customTarget: string | null) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/emergency-fund", { method: "PUT", body: { customTarget, planMonths: Number(months) } });
+      router.refresh();
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Your emergency-fund plan" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); send(target); }} className="space-y-3">
+        <Field label="How much do you want in the fund? (৳)" hint={`Suggested for you: ${plan.suggestedText} — your months of cover × essential spending.`}>
+          <input className={inputClass} inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} required autoFocus />
+        </Field>
+        <Field label="Reach it in (months)" hint="Sets the monthly saving needed and the ready-by date.">
+          <input className={inputClass} type="number" min={1} max={60} value={months} onChange={(e) => setMonths(e.target.value)} required />
+        </Field>
+        {error && <p className="rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
+        <Button variant="primary" className="w-full" icon="check" disabled={busy}>Save my plan</Button>
+        {plan.ownTarget && <Button type="button" className="w-full" disabled={busy} onClick={() => send(null)}>Use the suggested {plan.suggestedText}</Button>}
+      </form>
+    </Modal>
+  );
+}
+
+function MoneyModal({ kind, wallets, suggested, opening, onClose }: { kind: Exclude<Kind, "explain" | "target">; wallets: Wallet[]; suggested: number; opening: number; onClose: () => void }) {
   const router = useRouter();
   const [amount, setAmount] = useState(String(kind === "opening" ? opening : suggested || ""));
   const [walletId, setWalletId] = useState(wallets.find((w) => w.name.includes("Bank"))?.id ?? wallets[0]?.id ?? "");

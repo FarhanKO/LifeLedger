@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal } from "@/components/ui/Modal";
 import { Button, Card, Chip, Notice, Progress } from "@/components/ui/primitives";
@@ -30,20 +31,22 @@ function Rebalancer({ budget: b, preview }: { budget: Budget; preview: Preview |
   function setMaxCut(maxCutPct: number) {
     run(() => api(`/api/budgets/${b.month}`, { method: "PATCH", body: { maxCutPct } }));
   }
+  // Headline: over or on plan, the new daily allowance and the buttons; the explanation opens on hover or click.
   return (
-    <Card>
+    <ExpandCard hover>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Overspend rebalancer</h2>
         {preview ? <Chip tone="red" dot>{preview.overText} over</Chip> : <Chip tone="green" dot>On plan</Chip>}
       </div>
       {preview ? (
         <>
-          <p className="mt-2 text-[13px] text-nav">{preview.note}</p>
+          <WhenOpen><p className="mt-2 text-[13px] text-nav">{preview.note}</p></WhenOpen>
           <div className="mt-3 flex items-center justify-between rounded-inner bg-white p-4">
             <div><p className="text-xs text-secondary">New daily allowance</p><p className="text-2xl font-bold">{preview.dailyAfterText} / day</p></div>
             <p className="text-right text-xs"><span className="text-red">was {preview.dailyBeforeText}</span><span className="block text-secondary">{b.daysLeft} days left</span></p>
           </div>
-          <p className="mt-3 text-xs text-nav">{preview.catchUp}</p>
+          <ExpandLink label="Why and what happens next" hideLabel="Show less" className="mt-3" />
+          <WhenOpen><p className="mt-2 text-xs text-nav">{preview.catchUp}</p></WhenOpen>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button variant="primary" size="sm" icon="check" onClick={() => setOpen(true)}>Review &amp; accept</Button>
             <label className="flex h-9 items-center gap-1.5 rounded-[14px] border border-line bg-white px-3 text-sm font-semibold">
@@ -54,13 +57,17 @@ function Rebalancer({ budget: b, preview }: { budget: Budget; preview: Preview |
           </div>
         </>
       ) : (
-        <p className="mt-2 text-[13px] text-nav">
-          Nothing is overspent this month.{b.rebalancedAt ? " Your last rebalance is already in the plan." : ""} If a line goes over, the rebalancer trims discretionary lines first, then goals — at most {b.maxCutPct}% of a line — and never essentials or locked lines.
-        </p>
+        <>
+          <p className="mt-2 text-[13px] text-nav">Nothing is overspent this month.{b.rebalancedAt ? " Your last rebalance is already in the plan." : ""}</p>
+          <ExpandLink label="How it works" hideLabel="Show less" className="mt-2" />
+          <WhenOpen>
+            <p className="mt-2 text-[13px] text-nav">If a line goes over, the rebalancer trims discretionary lines first, then goals — at most {b.maxCutPct}% of a line — and never essentials or locked lines.</p>
+          </WhenOpen>
+        </>
       )}
       {error && <Notice className="mt-3">{error}</Notice>}
       {open && preview && <RebalanceModal month={b.month} preview={preview} onClose={() => setOpen(false)} />}
-    </Card>
+    </ExpandCard>
   );
 }
 
@@ -215,12 +222,18 @@ function TradeOffCard({ budget: b }: { budget: Budget }) {
   if (!line) return null;
   const now = result?.monthsNow ?? 0;
   const withCut = result?.monthsWithCut ?? 0;
+  // Headline: what the cut buys; the line picker, slider and comparison open on hover or click.
   return (
-    <Card>
+    <ExpandCard hover>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Trade-off</h2>
         <span className="text-sm font-medium text-blue">−{formatTaka(cut)} / month</span>
       </div>
+      <p className="mt-1 text-[13px] text-nav">
+        Cut {line.name}{result ? <> → emergency fund full in <b>{withCut} months</b> instead of {now}</> : ""}
+      </p>
+      <ExpandLink label="Choose the line and amount" hideLabel="Show less" className="mt-2" />
+      <WhenOpen>
       <Picker variant="field" label="Line to cut" value={lineId} onChange={(v) => { setLineId(v); setResult(null); const l = options.find((x) => x.id === v); if (l) setCut(Math.min(cut, l.planned)); }} buttonClassName="mt-3 !h-9" options={options.map((l) => ({ value: l.id, label: `${l.name} · ${l.plannedText}` }))} />
       <input type="range" min={100} max={Math.max(100, line.planned)} step={100} value={cut} onChange={(e) => setCut(Number(e.target.value))} className="mt-4 w-full accent-ink" aria-label="Monthly cut" />
       {result && (
@@ -230,8 +243,9 @@ function TradeOffCard({ budget: b }: { budget: Budget }) {
           <p className="pt-1 text-nav">{result.message}</p>
         </div>
       )}
+      </WhenOpen>
       {error && <p className="mt-2 text-xs text-red">{error}</p>}
       <Button size="sm" variant="soft" icon="shield" className="mt-3 w-full" onClick={apply} disabled={!result}>Move it to the emergency fund</Button>
-    </Card>
+    </ExpandCard>
   );
 }

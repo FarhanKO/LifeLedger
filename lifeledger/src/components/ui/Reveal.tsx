@@ -77,10 +77,48 @@ export function ViewToggle({ className }: { className?: string }) {
 /**
  * A "Show details" button that opens its children below it. Closed by default in Simple mode, open in Detailed mode.
  * Give it an `id` and any link to `#id` (for example a headline tile) scrolls here and opens it.
+ * Like ExpandCard, the card around it works too: on a computer, pointing at the card opens it (moving away closes it
+ * again, unless it was clicked), and a click anywhere on the card that isn't a button, link or field opens or closes it.
  */
 export function Reveal({ label = "Show details", hideLabel = "Hide details", id, children, className }: { label?: string; hideLabel?: string; id?: string; children: React.ReactNode; className?: string }) {
   // Open in Detailed mode, closed in Simple mode; switching the mode opens or closes every breakdown at once.
-  const [open, setOpen] = useViewState((mode) => mode === "detailed");
+  // peek: opened only by pointing at the card, so it closes again when the pointer leaves.
+  const [state, setState] = useViewState((mode) => ({ open: mode === "detailed", peek: false }));
+  const open = state.open;
+  const setOpen = (value: boolean) => setState({ open: value, peek: false });
+  // A click while peeking keeps it open; otherwise a click opens or closes it.
+  const toggle = () => setState(state.peek ? { open: true, peek: false } : { open: !state.open, peek: false });
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef({ state, setState, toggle });
+  useLayoutEffect(() => { latest.current = { state, setState, toggle }; });
+
+  // The surrounding card (<section>) opens on hover and toggles on click.
+  useEffect(() => {
+    const card = box.current?.parentElement?.closest("section");
+    if (!card) return;
+    const enter = (e: PointerEvent) => {
+      const { state, setState } = latest.current;
+      if (e.pointerType === "mouse" && !state.open) setState({ open: true, peek: true });
+    };
+    const leave = () => { const { state, setState } = latest.current; if (state.peek) setState({ open: false, peek: false }); };
+    const click = (e: MouseEvent) => {
+      const { state, setState, toggle } = latest.current;
+      if (state.peek) return setState({ open: true, peek: false });
+      if ((e.target as HTMLElement).closest("a, button, input, select, textarea, label, [data-expand-keep]")) return;
+      if (window.getSelection()?.toString()) return; // the user is selecting text
+      toggle();
+    };
+    card.classList.add("cursor-pointer");
+    card.addEventListener("pointerenter", enter);
+    card.addEventListener("pointerleave", leave);
+    card.addEventListener("click", click);
+    return () => {
+      card.classList.remove("cursor-pointer");
+      card.removeEventListener("pointerenter", enter);
+      card.removeEventListener("pointerleave", leave);
+      card.removeEventListener("click", click);
+    };
+  }, []);
 
   // Opening via a link: /dashboard#cashflow-details opens the Reveal with id "cashflow-details".
   useEffect(() => {
@@ -95,16 +133,16 @@ export function Reveal({ label = "Show details", hideLabel = "Hide details", id,
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps -- setOpen is recreated each render but always sets this Reveal
 
   return (
-    <div id={id} className={cx("scroll-mt-24", className)}>
+    <div ref={box} id={id} className={cx("scroll-mt-24", className)}>
       <button
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         aria-expanded={open}
         className="inline-flex items-center gap-1 rounded-full text-[13px] font-semibold text-blue hover:underline"
       >
         {open ? hideLabel : label}
         <Icon name="chevron-down" size={15} className={cx("transition-transform", open && "rotate-180")} />
       </button>
-      <Collapse open={open}><div className="pt-3">{children}</div></Collapse>
+      <Collapse open={open}><div data-expand-keep className="pt-3">{children}</div></Collapse>
     </div>
   );
 }
@@ -112,7 +150,7 @@ export function Reveal({ label = "Show details", hideLabel = "Hide details", id,
 /**
  * Opens and closes its children with a smooth height animation instead of a jump.
  * How: a one-row grid whose row animates 0fr → 1fr (keyframes `expand` / `collapse` in globals.css); the inner div
- * clips what doesn't fit yet. Content that starts open doesn't animate, and closed content is removed from the page
+ * clips what doesn't fit yet (grid-cols-1 + min-w-0 let long text truncate instead of widening the box). Content that starts open doesn't animate, and closed content is removed from the page
  * once the closing animation ends (so hidden charts aren't rendered).
  */
 export function Collapse({ open, children }: { open: boolean; children: React.ReactNode }) {
@@ -126,19 +164,19 @@ export function Collapse({ open, children }: { open: boolean; children: React.Re
   const moving = phase === "opening" || phase === "closing";
   return (
     <div
-      className={cx("grid", phase === "opening" && "animate-expand", phase === "closing" && "animate-collapse")}
+      className={cx("grid min-w-0 grid-cols-1", phase === "opening" && "animate-expand", phase === "closing" && "animate-collapse")}
       onAnimationEnd={(e) => {
         if (e.target !== e.currentTarget) return; // ignore animations inside the content
         setPhase(phase === "closing" ? "closed" : "open");
       }}
     >
-      <div className={cx("min-h-0", moving && "overflow-hidden")}>{children}</div>
+      <div className={cx("min-h-0 min-w-0", moving && "overflow-hidden")}>{children}</div>
     </div>
   );
 }
 
-/** Shows the first `initial` items; the rest open with "Show N more". Detailed mode shows all of them. */
-export function ShowMore({ items, initial = 3, noun = "more", className }: { items: React.ReactNode[]; initial?: number; noun?: string; className?: string }) {
+/** Shows the first `initial` items; the rest open with "Show N more" (or `moreLabel`). Detailed mode shows all of them. */
+export function ShowMore({ items, initial = 3, noun = "more", moreLabel, className }: { items: React.ReactNode[]; initial?: number; noun?: string; moreLabel?: string; className?: string }) {
   const [all, setAll] = useViewState((mode) => mode === "detailed");
 
   const hidden = items.length - initial;
@@ -149,7 +187,7 @@ export function ShowMore({ items, initial = 3, noun = "more", className }: { ite
       <div ref={boxRef} className={className}>{shown}</div>
       {hidden > 0 && (
         <button onClick={() => setAll(!all)} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-blue hover:underline">
-          {all ? "Show less" : `Show ${hidden} ${noun}`}
+          {all ? "Show less" : (moreLabel ?? `Show ${hidden} ${noun}`)}
           <Icon name="chevron-down" size={15} className={cx("transition-transform", all && "rotate-180")} />
         </button>
       )}

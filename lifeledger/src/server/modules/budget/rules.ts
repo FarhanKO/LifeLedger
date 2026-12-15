@@ -4,6 +4,7 @@ import { ceilTo, percent, roundTo, sumPaisa, takaToPaisa, type Paisa } from "@/s
 
 const HUNDRED: Paisa = 10_000n; // ৳100 in paisa
 const ONE: Paisa = 100n; // ৳1 in paisa
+const TEN: Paisa = 1_000n; // ৳10 in paisa
 export const tk = takaToPaisa; // short name used across the budget module and its tests
 const min = (...xs: Paisa[]) => xs.reduce((a, b) => (b < a ? b : a));
 const pos = (x: Paisa) => (x > 0n ? x : 0n);
@@ -255,6 +256,52 @@ export function tradeOff(gap: Paisa, monthlySaving: Paisa, cut: Paisa) {
   return { monthsNow: now, monthsWithCut: withCut, monthsSooner: now !== null && withCut !== null ? now - withCut : null };
 }
 
+// ── Money flow: the month in 3 steps (pay yourself first → pay what must be paid → 4 weekly envelopes) ──
+
+export type FlowStep = "save" | "must" | "envelope";
+
+/**
+ * Which of the 3 steps a plan line belongs to:
+ * 1 save     — emergency fund, savings contracts, catch-ups and goals (groups 3 and 5): moved away first, on payday;
+ * 2 must     — fixed obligations, set-asides, debt and anything locked: paid as soon as it is due;
+ * 3 envelope — everything else (day-to-day essentials and fun): lived on from 4 weekly envelopes.
+ */
+export function flowStep(l: { groupNo: number; kind: string; locked: boolean }): FlowStep {
+  if (l.groupNo === 3 || l.groupNo === 5) return "save";
+  if (l.locked || l.kind !== "PLAN" || l.groupNo === 1 || l.groupNo === 4) return "must";
+  return "envelope";
+}
+
+/** The 4 envelopes of a month: days 1–7, 8–14, 15–21 and 22 to the month's end (7–10 days). */
+export function envelopeWeeks(daysInMonth: number) {
+  return [1, 8, 15, 22].map((from, i) => ({ n: i + 1, from, to: i === 3 ? daysInMonth : from + 6 }));
+}
+
+/**
+ * Share the envelope money by days (rounded to ৳10, the last envelope takes the remainder) and compare each
+ * envelope with what was spent on its days. Envelopes never borrow from each other: an overspent week stays
+ * red and the next week keeps its full amount (unlike the daily allowance, which shrinks every later day).
+ * `todayDay` = today's day of the month (0 before the month starts, 99 after it ends).
+ */
+export function envelopes(total: Paisa, daysInMonth: number, spent: Paisa[], todayDay: number) {
+  let given = 0n;
+  return envelopeWeeks(daysInMonth).map((w, i) => {
+    const planned = i === 3 ? total - given : roundTo((total * BigInt(w.to - w.from + 1)) / BigInt(daysInMonth), TEN);
+    given += planned;
+    const used = spent[i] ?? 0n;
+    const state: "done" | "now" | "next" = todayDay > w.to ? "done" : todayDay >= w.from ? "now" : "next";
+    return { ...w, planned, spent: used, left: pos(planned - used), over: pos(used - planned), state };
+  });
+}
+
+/**
+ * Pay yourself first — safely: move what is still planned for savings, but never the money that this month's
+ * unpaid must-pays need (wallets − must-pays still due). With irregular income, saving first must not leave rent unpaid.
+ */
+export function saveNow(savingsLeft: Paisa, walletTotal: Paisa, mustLeft: Paisa): Paisa {
+  return min(pos(savingsLeft), pos(walletTotal - mustLeft));
+}
+
 // ── Festival Shield ──
 
 export type Share = { label: string; percent: number; color: string };
@@ -271,6 +318,22 @@ export function festivalPlan(vault: Paisa, shares: Share[]) {
 export function canTopUp(walletTotal: Paisa, amount: Paisa, guardrail: Paisa) {
   const free = pos(walletTotal - guardrail);
   return { ok: amount <= free, free };
+}
+
+/**
+ * Which size template suits a festival, from its name: every size lists keywords ("eid" → Big, "birthday" → Small).
+ * When several sizes match ("Durga Puja" has "puja" and "durga") the biggest wins — better to plan too much than too little.
+ * No match → the middle size. Sizes come in order, smallest first. Runs in the browser too, as the user types.
+ */
+export function recommendSize<T extends { name: string; keywords: string[] }>(festivalName: string, sizes: T[]): T | null {
+  const name = festivalName.toLowerCase().replace(/[-_]/g, " ");
+  const matched = sizes.filter((s) => s.keywords.some((k) => name.includes(k.toLowerCase())));
+  return matched.at(-1) ?? sizes[Math.floor((sizes.length - 1) / 2)] ?? null;
+}
+
+/** Typical cost of a festival of this size: budgetPct % of one month's safe baseline, rounded to ৳500. */
+export function typicalFestivalCost(safeBaseline: Paisa, budgetPct: number): Paisa {
+  return roundTo((safeBaseline * BigInt(budgetPct)) / 100n, takaToPaisa(500));
 }
 
 /** Which festival a bonus belongs to: the first one on or after the day it was received. */

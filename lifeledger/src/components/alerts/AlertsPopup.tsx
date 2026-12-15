@@ -83,7 +83,7 @@ export function AlertsPopup({ onClose, place }: Props) {
           {view === "list" && (
             <Button size="sm" variant="ghost" icon="check" disabled={busy || !data?.unread} onClick={() => run(() => api("/api/alerts/read-all", { method: "POST" }), changed)}>Mark all read</Button>
           )}
-          <button onClick={dismiss} autoFocus className="grid size-9 place-items-center rounded-full hover:bg-white" aria-label="Close"><Icon name="x" size={18} /></button>
+          <button onClick={dismiss} autoFocus className="grid size-9 place-items-center rounded-full bg-ink text-white transition-transform hover:scale-105" aria-label="Close"><Icon name="x" size={18} strokeWidth={2.5} /></button>
         </div>
 
         {/* Body (scrolls) */}

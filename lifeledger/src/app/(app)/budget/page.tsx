@@ -1,6 +1,7 @@
 // 04 · Personalized Budget & Festival Planner + Overspend Rebalancer + Festival Shield (Member 2 · Nafis).
 // The server reads everything from the database; the interactive parts are client components that call the REST API.
 import { BudgetView, NoBudget } from "@/components/budget/BudgetView";
+import { MoneyFlowCard } from "@/components/budget/MoneyFlow";
 import { FestivalShield } from "@/components/budget/FestivalShield";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
@@ -20,9 +21,11 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
     budgetService.getBudget(user.id, month).catch(() => null),
     budgetService.listTemplates(),
     budgetService.listFestivals(user.id),
-    budgetService.festivalTemplates(),
+    budgetService.festivalTemplates(user.id),
     tracker.listWallets(user.id),
   ]);
+  // The month as 3 steps (pay yourself first → must-pays → weekly envelopes), drawn under the headline numbers.
+  const flow = b ? await budgetService.moneyFlow(user.id, month).catch(() => null) : null;
   // The rebalancer's preview is only needed when something is overspent.
   const preview = b && b.over > 0 ? await budgetService.rebalance(user.id, month, false).catch(() => null) : null;
   const nav = { prev: monthKey(addMonths(start, -1, 1)), next: monthKey(addMonths(start, 1, 1)) };
@@ -43,7 +46,9 @@ export default async function BudgetPage({ searchParams }: { searchParams: Promi
         }
       />
       {b ? (
-        <BudgetView budget={b} preview={preview} templates={templates.map((t) => t.lifeStage)} wallets={wallets.wallets} />
+        <BudgetView budget={b} preview={preview} templates={templates.map((t) => t.lifeStage)} wallets={wallets.wallets}>
+          {flow && <MoneyFlowCard flow={flow} />}
+        </BudgetView>
       ) : (
         <NoBudget month={month} monthLabel={fmtMonth(start)} templates={templates.map((t) => t.lifeStage)} lifeStage={user.lifeStage?.split(" · ")[0] ?? ""} />
       )}

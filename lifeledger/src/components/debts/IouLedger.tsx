@@ -32,17 +32,25 @@ export function IouLedger({ ledger, wallets, today }: { ledger: Ledger; wallets:
   const shown = ledger.loans.filter((l) => (tab === "SETTLED" ? l.status.key === "SETTLED" : l.direction === tab && l.status.key !== "SETTLED"));
   return (
     <>
+      {/* The two totals also switch the list below: "Others owe me" → They owe me, "I owe others" → I owe. */}
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <Total label="Others owe me" value={ledger.totals.owedToMeText} sub={`${ledger.totals.overdue} overdue`} tone="text-green" />
-        <Total label="I owe others" value={ledger.totals.iOweText} sub="Not counted in debt-to-income" tone="text-red" />
+        <Total label="Others owe me" value={ledger.totals.owedToMeText} sub={`${ledger.totals.overdue} overdue`} tone="text-green" active={tab === "LENT"} onClick={() => setTab("LENT")} />
+        <Total label="I owe others" value={ledger.totals.iOweText} sub="Not counted in debt-to-income" tone="text-red" active={tab === "BORROWED"} onClick={() => setTab("BORROWED")} />
         <Total label="Net position" value={ledger.totals.netText} sub="Money lent is a receivable, not spending" />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex rounded-full bg-white p-1">
-          {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)} className={cx("rounded-full px-3 py-1.5 text-xs font-semibold", tab === t.key ? "bg-ink text-white" : "text-nav")}>{t.label}</button>
-          ))}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex w-full rounded-full border border-line bg-white p-1.5 sm:w-auto" role="tablist" aria-label="Which loans to show">
+          {TABS.map((t) => {
+            const count = ledger.loans.filter((l) => (t.key === "SETTLED" ? l.status.key === "SETTLED" : l.direction === t.key && l.status.key !== "SETTLED")).length;
+            return (
+              <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+                className={cx("flex h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors sm:flex-none sm:px-5", tab === t.key ? "bg-ink text-white shadow-sm" : "text-nav hover:bg-card hover:text-primary")}>
+                {t.label}
+                <span className={cx("rounded-full px-1.5 text-[11px]", tab === t.key ? "bg-white/20" : "bg-card")}>{count}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="flex gap-2">
           <AddContactButton />
@@ -100,13 +108,20 @@ export function IouLedger({ ledger, wallets, today }: { ledger: Ledger; wallets:
   );
 }
 
-function Total({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: string }) {
-  return (
-    <div className="rounded-inner bg-white p-4">
+/** A total at the top of the ledger. With `onClick` it is a button that shows that side of the list. */
+function Total({ label, value, sub, tone, active, onClick }: { label: string; value: string; sub: string; tone?: string; active?: boolean; onClick?: () => void }) {
+  const body = (
+    <>
       <p className="text-xs text-secondary">{label}</p>
       <p className={cx("num mt-1 text-xl font-bold", tone)}>{value}</p>
       <p className="mt-0.5 text-[11px] text-secondary">{sub}</p>
-    </div>
+    </>
+  );
+  if (!onClick) return <div className="rounded-inner bg-white p-4">{body}</div>;
+  return (
+    <button onClick={onClick} aria-pressed={active} className={cx("rounded-inner bg-white p-4 text-left transition-shadow hover:ring-2 hover:ring-active", active && "ring-2 ring-ink")}>
+      {body}
+    </button>
   );
 }
 

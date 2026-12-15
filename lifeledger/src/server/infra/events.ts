@@ -4,7 +4,9 @@
 
 export type AppEvent =
   | { name: "transaction.recorded"; userId: string; transactionId: string }
-  | { name: "transaction.deleted"; userId: string; transactionId: string };
+  | { name: "transaction.deleted"; userId: string; transactionId: string }
+  // A dated plan changed: goal, life event, festival or IOU (created, edited, paid into, settled or deleted).
+  | { name: "plans.changed"; userId: string };
 
 type Handler = (event: AppEvent) => void | Promise<void>;
 

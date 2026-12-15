@@ -13,12 +13,16 @@ export type TxWithRelations = Prisma.TransactionGetPayload<{ include: typeof txI
 
 /** The user's spendable wallets. "Household tab" wallets are left out: they track what housemates owe, not cash. */
 export const findWallets = (userId: string) =>
-  prisma.wallet.findMany({ where: { userId, type: { not: "HOUSEHOLD" } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
+  prisma.wallet.findMany({ where: { userId, type: { not: "HOUSEHOLD" }, closedAt: null }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
 
 export const findWallet = (userId: string, id: string) => prisma.wallet.findFirst({ where: { id, userId } });
 
 export const findWalletByName = (userId: string, name: string) =>
-  prisma.wallet.findFirst({ where: { userId, name: { equals: name, mode: "insensitive" } } });
+  prisma.wallet.findFirst({ where: { userId, name: { equals: name, mode: "insensitive" }, closedAt: null } });
+
+/** Another open wallet with this name and these last digits (the same account added twice). */
+export const findWalletByAccount = (userId: string, name: string, mask: string | null) =>
+  prisma.wallet.findFirst({ where: { userId, name: { equals: name, mode: "insensitive" }, mask, closedAt: null } });
 
 export const findCategories = () => prisma.category.findMany({ orderBy: [{ kind: "asc" }, { name: "asc" }] });
 

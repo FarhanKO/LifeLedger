@@ -1,15 +1,18 @@
 "use client";
-// Festival Shield: plan a festival from a cost template, ring-fence bonuses in its vault, top up from
-// regular money (blocked by the hangover guardrail when next month's essentials would be at risk).
+// Festival Shield: plan a festival from a size template (Small / Moderate / Big — recommended from its name),
+// ring-fence bonuses in its vault, top up from regular money (blocked by the hangover guardrail when next
+// month's essentials would be at risk). Each card shows the vault and its split; hover or click for the rest.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, Notice, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type { Festival, FestivalTemplate, WalletOption } from "./types";
 import { Picker, walletOptions } from "@/components/ui/Picker";
+import { recommendSize } from "@/server/modules/budget/rules";
 
 const SHARE_BG: Record<string, string> = { ink: "bg-ink", blue: "bg-blue", violet: "bg-violet", amber: "bg-amber", green: "bg-green" };
 type Share = { label: string; percent: number; color: string };
@@ -27,7 +30,7 @@ export function FestivalShield({ festivals, templates, wallets }: { festivals: F
         <Button variant="soft" icon="plus" onClick={() => setPlanning(true)}>Plan a festival</Button>
       </div>
       {upcoming.length === 0 ? (
-        <Card className="mt-4 text-center text-sm text-secondary">No festival planned yet — plan Eid, Puja, Pohela Boishakh or Christmas from a cost template.</Card>
+        <Card className="mt-4 text-center text-sm text-secondary">No festival planned yet — name any festival or celebration and pick a size: Small, Moderate or Big.</Card>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           {upcoming.map((f) => <FestivalCard key={f.id} festival={f} wallets={wallets} />)}
@@ -46,7 +49,7 @@ function FestivalCard({ festival: f, wallets }: { festival: Festival; wallets: W
     run(() => api(`/api/festivals/${f.id}`, { method: "DELETE" }));
   }
   return (
-    <Card hero>
+    <ExpandCard hero hover>
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">{f.name}</h3>
         <Chip tone="violet" dot>{f.dateLabel} · {f.daysLeft} days</Chip>
@@ -55,29 +58,34 @@ function FestivalCard({ festival: f, wallets }: { festival: Festival; wallets: W
         <span className="text-xs text-secondary">Festival Vault · ring-fenced</span>
         <span className="num text-xl font-bold">{f.vaultText}</span>
       </div>
-      <p className="mt-1 text-[11px] text-secondary">Set aside {f.sources.openingText} · bonuses {f.sources.bonusText} · top-ups {f.sources.topUpsText}</p>
-      <div className="mt-3 flex h-2.5 gap-1">
+      <div className="mt-2 flex h-2.5 gap-1">
         {f.allocations.map((a) => <span key={a.label} className={cx("rounded-full", SHARE_BG[a.color])} style={{ width: `${a.percent}%` }} />)}
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] text-nav">
-        {f.allocations.map((a) => (
-          <span key={a.label} className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5"><span className={cx("size-1.5 rounded-full", SHARE_BG[a.color])} />{a.label} · {a.percent}%</span>
-            <b className="num">{a.amountText}</b>
-          </span>
-        ))}
-      </div>
-      <p className="mt-3 flex gap-2 rounded-inner bg-white p-3 text-xs text-nav"><Icon name="lock" size={16} className="shrink-0 text-green" />{f.guardrail.message}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <WhenOpen>
+        <p className="mt-2 text-[11px] text-secondary">Set aside {f.sources.openingText} · bonuses {f.sources.bonusText} · top-ups {f.sources.topUpsText}</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] text-nav">
+          {f.allocations.map((a) => (
+            <span key={a.label} className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5"><span className={cx("size-1.5 rounded-full", SHARE_BG[a.color])} />{a.label} · {a.percent}%</span>
+              <b className="num">{a.amountText}</b>
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 flex gap-2 rounded-inner bg-white p-3 text-xs text-nav"><Icon name="lock" size={16} className="shrink-0 text-green" />{f.guardrail.message}</p>
+      </WhenOpen>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" variant="primary" icon="gift" onClick={() => setModal("bonus")}>Add bonus</Button>
         <Button size="sm" icon="plus" onClick={() => setModal("top-up")}>Top up</Button>
-        <Button size="sm" variant="ghost" icon="pencil" onClick={() => setModal("split")}>Edit split</Button>
-        <Button size="sm" variant="ghost" icon="trash" onClick={remove} disabled={busy} aria-label={`Delete ${f.name}`}>Delete</Button>
+        <WhenOpen inline>
+          <Button size="sm" variant="ghost" icon="pencil" onClick={() => setModal("split")}>Edit split</Button>
+          <Button size="sm" variant="ghost" icon="trash" onClick={remove} disabled={busy} aria-label={`Delete ${f.name}`}>Delete</Button>
+        </WhenOpen>
+        <ExpandLink label="Split & guardrail" className="ml-auto" />
       </div>
       {error && <Notice className="mt-3">{error}</Notice>}
       {(modal === "bonus" || modal === "top-up") && <MoneyModal festival={f} kind={modal} wallets={wallets} onClose={() => setModal(null)} />}
       {modal === "split" && <SplitModal festival={f} onClose={() => setModal(null)} />}
-    </Card>
+    </ExpandCard>
   );
 }
 
@@ -155,13 +163,18 @@ function SplitModal({ festival: f, onClose }: { festival: Festival; onClose: () 
   );
 }
 
+/**
+ * Name the festival first: words in the name recommend a size ("Eid" → Big, "birthday" → Small) until the user
+ * picks one themself. Sizes are reference data, so any festival in any country fits one of them.
+ */
 function PlanFestival({ templates, onClose }: { templates: FestivalTemplate[]; onClose: () => void }) {
   const router = useRouter();
-  const [template, setTemplate] = useState(templates[0]?.name ?? "");
-  const [name, setName] = useState(templates[0]?.name ?? "");
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<string | null>(null); // null = follow the recommendation
   const [date, setDate] = useState("");
   const [error, setError] = useState("");
-  const chosen = templates.find((t) => t.name === template);
+  const recommended = recommendSize(name, templates);
+  const template = picked ?? recommended?.name ?? "";
   async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -175,14 +188,33 @@ function PlanFestival({ templates, onClose }: { templates: FestivalTemplate[]; o
   return (
     <Modal title="Plan a festival" onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
-        <Field label="Cost template">
-          <Picker variant="field" label="Cost template" value={template} onChange={(v) => { setTemplate(v); setName(v); }} options={templates.map((t) => ({ value: t.name, label: t.name }))} />
-        </Field>
-        {chosen && <p className="text-xs text-secondary">{chosen.components.map((c) => `${c.label} ${c.percent}%`).join(" · ")}</p>}
-        <Field label="Name"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Name"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Eid-ul-Fitr, Durga Puja, a wedding, a birthday…" required autoFocus /></Field>
         <Field label="Date"><input type="date" className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-nav">How big is it?</legend>
+          <div className="space-y-2" role="radiogroup" aria-label="Festival size">
+            {templates.map((t) => {
+              const on = t.name === template;
+              return (
+                <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => setPicked(t.name)}
+                  className={cx("w-full rounded-inner border p-3 text-left transition-colors", on ? "border-ink bg-active" : "border-line bg-white hover:bg-card")}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      {t.name}
+                      {name.trim() && t.id === recommended?.id && <Chip tone="green">Recommended</Chip>}
+                    </span>
+                    {t.typicalText && <span className="num text-xs font-semibold text-nav">{t.typicalText}</span>}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-secondary">{t.description}</span>
+                  {on && <span className="mt-1 block text-[11px] text-secondary">{t.components.map((c) => `${c.label} ${c.percent}%`).join(" · ")}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {templates.some((t) => t.typicalText) && <p className="mt-2 text-[11px] text-muted">Typical cost = a share of one month&apos;s safe income in your budget. You can change the split later.</p>}
+        </fieldset>
         {error && <p className="rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
-        <Button variant="primary" icon="check" className="w-full">Create the vault</Button>
+        <Button variant="primary" icon="check" className="w-full" disabled={!template}>Create the vault</Button>
       </form>
     </Modal>
   );

@@ -15,6 +15,8 @@ export const sections = {
     marital: z.enum(["Single", "Married", "Divorced / widowed"]),
     parents: count, children: count, siblings: count,
     monthlySupport: amount, sharesHousehold: z.boolean(),
+    // Sets the tax-free limit in the tax planner; optional because older answers don't have it.
+    taxpayer: z.enum(["GENERAL", "WOMAN_SENIOR", "DISABLED", "FREEDOM_FIGHTER"]).optional(),
   }),
   housing: z.object({ type: z.enum(["RENT", "OWN", "FAMILY"]), rent: amount, city: z.string().trim().min(1).max(40) }),
   obligations: z.object({ essentials: amount, utilities: amount, other: amount }),

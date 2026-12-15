@@ -379,7 +379,8 @@ export async function remittances(userId: string) {
     currencies: currencies.map((c) => ({
       currency: c.currency, count: c.count, foreignText: foreignText(c.currency, c.foreignCents), netText: formatBDT(c.net), lostText: formatBDT(c.lost),
       avgYield: c.avgYield, yourRate: c.yourRate, marketRate: c.marketRate, bestChannel: c.bestChannel,
-      latest: list.filter((l) => l.currency === c.currency).slice(0, 3).map((l) => ({ id: l.id, foreignText: l.foreignText, channelName: l.channelName, dateLabel: l.dateLabel, netText: l.netText, yieldPct: l.yieldPct })),
+      // Every transfer in this currency, newest first; the page shows 3 and loads the rest with "Load more".
+      latest: list.filter((l) => l.currency === c.currency).map((l) => ({ id: l.id, foreignText: l.foreignText, channelName: l.channelName, dateLabel: l.dateLabel, netText: l.netText, yieldPct: l.yieldPct })),
     })),
     ranking: ranking.map((r, i) => ({ ...r, netText: formatBDT(r.net), best: i === 0 })),
     advice: ranking.length > 1

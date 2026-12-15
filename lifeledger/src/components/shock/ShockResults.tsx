@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/api";
 import { MoneyLineChart, WaterfallChart } from "@/components/charts/Charts";
+import { ExpandCard, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { Reveal, ShowMore } from "@/components/ui/Reveal";
@@ -66,15 +67,19 @@ export function ShockResults({ results: r, scenarioId, recoveryActive }: { resul
         />
       </div>
 
-      <Card>
+      {/* The chart opens on hover or click; the lowest point is the headline */}
+      <ExpandCard hover>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">12-month balance</h2>
-          <div className="flex flex-wrap gap-3 text-xs text-nav">
+          <Chip tone={r.balances[r.lowest.month] < 0 ? "red" : "neutral"} dot>Lowest {r.lowest.text} · {lowX.trim()}</Chip>
+        </div>
+        <ExpandLink label="Show the chart" hideLabel="Hide the chart" className="mt-2" />
+        <WhenOpen>
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-nav">
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-ink" />Balance</span>
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-green" />Safe zone {r.safeZoneText}</span>
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-red" />Below zero</span>
           </div>
-        </div>
         <MoneyLineChart
           data={data}
           series={[{ key: "balance", label: "Balance", color: "ink" }]}
@@ -82,7 +87,8 @@ export function ShockResults({ results: r, scenarioId, recoveryActive }: { resul
           marker={{ x: lowX, y: r.balances[r.lowest.month], label: `Lowest ${r.lowest.text}` }}
           height={240}
         />
-      </Card>
+        </WhenOpen>
+      </ExpandCard>
 
       {r.billsAtRisk && r.billsAtRisk.bills.length > 0 && (
         <p className="flex gap-2 rounded-inner bg-red-bg p-3 text-[13px] text-red">

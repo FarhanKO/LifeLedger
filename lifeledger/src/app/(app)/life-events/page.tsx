@@ -3,6 +3,7 @@
 import { PlanActions, PlanButton } from "@/components/lifeevents/LifeEventPlanner";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { TopBar } from "@/components/shell/TopBar";
+import { ExpandCard, ExpandChevron, ExpandLink, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/initials";
 import { Card, Chip, Empty, IconTile, type Tone } from "@/components/ui/primitives";
@@ -34,7 +35,8 @@ export default async function LifeEventsPage() {
         {planned.map((p) => {
           const r = p.result!;
           return (
-            <Card key={p.id}>
+            // The cost and the monthly saving stay in view; today's price, the later monthly cost and the ideas open on hover or click.
+            <ExpandCard key={p.id} hover>
               <div className="flex flex-wrap items-start gap-3">
                 <IconTile name={iconOf(p.type)} />
                 <div className="min-w-0 flex-1">
@@ -44,22 +46,27 @@ export default async function LifeEventsPage() {
                 <Chip tone={r.verdict.tone as Tone} dot>{r.verdict.label}</Chip>
                 {p.goalId && <Chip tone="violet">Saved as a goal</Chip>}
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                <Stat label="At today's prices" value={r.todayCostText} />
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <Stat label={`With ${r.inflationText} inflation`} value={r.futureCostText} />
                 <Stat label="Save each month" value={r.monthlyNeededText} />
-                <Stat label="Then costs a month" value={r.impact.monthlyCostText} />
               </div>
-              {r.options.length > 0 && (
-                <ul className="mt-3 space-y-1 text-[13px] text-nav">
-                  {r.options.map((o) => o && <li key={o.key} className="flex items-start gap-1.5"><Icon name="lightbulb" size={14} className="mt-0.5 shrink-0 text-amber" />{o.text}</li>)}
-                </ul>
-              )}
+              <ExpandLink label={r.options.length > 0 ? `Today's price and ${r.options.length} ideas` : "Today's price and the monthly cost after"} hideLabel="Show less" className="mt-3" />
+              <WhenOpen>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Stat label="At today's prices" value={r.todayCostText} />
+                  <Stat label="Then costs a month" value={r.impact.monthlyCostText} />
+                </div>
+                {r.options.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-[13px] text-nav">
+                    {r.options.map((o) => o && <li key={o.key} className="flex items-start gap-1.5"><Icon name="lightbulb" size={14} className="mt-0.5 shrink-0 text-amber" />{o.text}</li>)}
+                  </ul>
+                )}
+              </WhenOpen>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <PlanActions plan={p} />
                 <PlanButton templates={data.templates} plan={p} minDate={minDate} />
               </div>
-            </Card>
+            </ExpandCard>
           );
         })}
 
@@ -68,8 +75,9 @@ export default async function LifeEventsPage() {
             <h2 className="text-lg font-semibold">Already happened</h2>
             <div className="mt-3 space-y-3">
               {past.map((p) => (
-                <div key={p.id} className="rounded-inner bg-white p-4">
-                  <p className="flex items-center gap-2 font-semibold"><Icon name={iconOf(p.type)} size={16} />{p.name}<span className="text-xs font-normal text-secondary">· {p.happenedOn}</span></p>
+                <ExpandCard key={p.id} as="div" bare hover className="rounded-inner bg-white p-4">
+                  <p className="flex items-center gap-2 font-semibold"><Icon name={iconOf(p.type)} size={16} />{p.name}<span className="flex-1 text-xs font-normal text-secondary">· {p.happenedOn}</span><ExpandChevron label="what changed" /></p>
+                  <WhenOpen>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {((p.whatChanged ?? []) as { label: string; before: string; after: string }[]).map((c) => (
                       <div key={c.label} className="rounded-[12px] bg-card p-3 text-[13px]">
@@ -78,7 +86,8 @@ export default async function LifeEventsPage() {
                       </div>
                     ))}
                   </div>
-                </div>
+                  </WhenOpen>
+                </ExpandCard>
               ))}
             </div>
           </Card>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/api";
+import { ExpandCard, WhenOpen } from "@/components/ui/ExpandCard";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
@@ -54,7 +55,8 @@ export function Forum({ initial, initialBoard, canPost }: { initial: PostSummary
       <div className="mt-4 space-y-3">
         {posts.length === 0 && <Card className="py-10 text-center text-sm text-secondary">No questions here yet{q ? " for this search" : ""}.</Card>}
         {posts.map((p) => (
-          <Card key={p.id} className="flex gap-4">
+          // Title and counts stay in view; the opening lines of the question show on hover or click.
+          <ExpandCard key={p.id} hover className="flex gap-4">
             <button onClick={() => vote(p)} disabled={p.mine} title={p.mine ? "Your own post" : p.voted ? "Remove upvote" : "Upvote"}
               className={cx("flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-[14px] text-xs font-semibold", p.voted ? "bg-ink text-white" : "bg-white")}>
               <Icon name="thumbs-up" size={16} />{p.upvotes}
@@ -62,14 +64,14 @@ export function Forum({ initial, initialBoard, canPost }: { initial: PostSummary
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-xs text-secondary"><Chip tone="blue">{p.board}</Chip>{p.author} · {p.when}</p>
               <Link href={`/community/${p.id}`} className="mt-1.5 block text-[15px] font-semibold hover:underline">{p.title}</Link>
-              <p className="mt-1 line-clamp-2 text-[13px] text-nav">{p.excerpt}</p>
+              <WhenOpen><p className="mt-1 line-clamp-3 text-[13px] text-nav">{p.excerpt}</p></WhenOpen>
               <p className="mt-2 flex flex-wrap items-center gap-3 text-xs text-secondary">
                 <span className="flex items-center gap-1"><Icon name="message" size={14} />{p.replyCount} {p.replyCount === 1 ? "reply" : "replies"}</span>
                 {p.topReply?.verified && <Chip tone="blue" dot>Verified Counsellor answered</Chip>}
                 {p.topReply?.accepted && <span className="flex items-center gap-1 text-green"><Icon name="circle-check" size={14} />Answer accepted</span>}
               </p>
             </div>
-          </Card>
+          </ExpandCard>
         ))}
       </div>
       {asking && <AskModal defaultBoard={board || "Budgeting"} onClose={() => setAsking(false)} />}

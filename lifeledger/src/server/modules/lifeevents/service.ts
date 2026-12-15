@@ -6,6 +6,7 @@ import type { LifeEventPlan } from "@/generated/prisma/client";
 import { ApiError, notFound } from "@/server/core/http";
 import { formatBDT, sumPaisa, toPaisa, toTaka, type Paisa } from "@/server/core/money";
 import { addMonths, fmtMonth, monthKey, now, parseYmd, today, ymd } from "@/server/core/time";
+import { emit } from "@/server/infra/events";
 import { prisma } from "@/server/infra/db";
 import * as budget from "@/server/modules/budget/service";
 import * as emergency from "@/server/modules/emergency/service";
@@ -119,6 +120,7 @@ export async function preview(userId: string, input: PlanInput) {
 export async function create(userId: string, input: PlanInput) {
   const x = await withDefaults(input);
   const p = await prisma.lifeEventPlan.create({ data: { userId, ...x, createdAt: now() } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return toPlanDto(userId, p);
 }
 
@@ -134,6 +136,7 @@ export async function update(userId: string, id: string, input: Partial<PlanInpu
       monthlyCost: input.monthlyCost, savedSoFar: input.savedSoFar, inflationBps: input.inflationPct === undefined ? undefined : Math.round(input.inflationPct * 100),
     },
   });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return toPlanDto(userId, updated);
 }
 
@@ -141,6 +144,7 @@ export async function remove(userId: string, id: string) {
   const p = await prisma.lifeEventPlan.findFirst({ where: { id, userId } });
   if (!p) throw notFound("Life-event plan");
   await prisma.lifeEventPlan.delete({ where: { id } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { deleted: id, name: p.name };
 }
 
@@ -154,7 +158,7 @@ export async function saveAsGoal(userId: string, id: string) {
     name: p.name, kind: GOAL_KIND[p.type] ?? "OTHER", target: toPaisa(dto.result!.futureCost.toFixed(2)), targetDate: ymd(p.eventDate),
     priority: 2, openingSaved: p.savedSoFar, lifeEventId: p.id,
   });
-  await prisma.lifeEventPlan.update({ where: { id }, data: { goalId: g.id } });
+  await prisma.lifeEventPlan.update({ where: { id }, data: { goalId: g.id } }); // goals.create already announced it
   return toPlanDto(userId, (await prisma.lifeEventPlan.findUniqueOrThrow({ where: { id } })));
 }
 
@@ -189,6 +193,7 @@ export async function happened(userId: string, id: string, happenedOn?: string) 
     { label: "Assessment", before: "", after: `Version ${applied.version} saved` },
   ].map((c) => (c.before && c.before === c.after ? { ...c, before: "", after: `${c.after} (unchanged)` } : c));
   await prisma.lifeEventPlan.update({ where: { id }, data: { status: "HAPPENED", happenedOn: happenedOn ? parseYmd(happenedOn) : today(), whatChanged } });
+  await emit({ name: "plans.changed", userId }); // the money calendar re-syncs Google Calendar
   return { plan: await toPlanDto(userId, (await prisma.lifeEventPlan.findUniqueOrThrow({ where: { id } }))), whatChanged };
 }
 

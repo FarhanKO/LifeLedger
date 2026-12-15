@@ -1,5 +1,5 @@
 "use client";
-// Add a wallet (POST /api/wallets) or edit / delete one (PATCH, DELETE /api/wallets/:id).
+// Add a wallet (POST /api/wallets) or edit / close one (PATCH, DELETE /api/wallets/:id).
 import { useState } from "react";
 import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
@@ -39,7 +39,7 @@ export function WalletModal({ wallet, onClose, onSaved }: { wallet: Wallet | nul
   }
 
   async function remove() {
-    if (!wallet || !confirm(`Delete the ${wallet.name} wallet?`)) return;
+    if (!wallet || !confirm(`Close ${wallet.displayName}? Past entries stay in your history.`)) return;
     try {
       await api(`/api/wallets/${wallet.id}`, { method: "DELETE" });
       onSaved();
@@ -70,7 +70,7 @@ export function WalletModal({ wallet, onClose, onSaved }: { wallet: Wallet | nul
         {editing && <p className="rounded-[12px] bg-card px-3 py-2 text-xs text-secondary">The balance ({wallet.balanceText}) changes only through transactions, so it always matches your history.</p>}
         {error && <p className="rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
         <div className="flex gap-3 pt-2">
-          {editing && <Button type="button" variant="danger" icon="trash" onClick={remove}>Delete</Button>}
+          {editing && <Button type="button" variant="danger" icon="trash" onClick={remove}>Close account</Button>}
           <Button variant="primary" className="flex-1" icon="check" disabled={busy}>{editing ? "Save changes" : "Add wallet"}</Button>
         </div>
       </form>

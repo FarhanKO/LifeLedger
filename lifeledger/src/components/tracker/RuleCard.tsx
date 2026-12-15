@@ -1,10 +1,12 @@
 "use client";
 // "New rule learned" card: Keep rule → PATCH /api/category-rules/:id, Undo → DELETE, All rules → list.
+// Closed it shows the title and the three buttons; a click or pointing at it shows what the rule does.
 import { useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { BUCKET_TONE, Button, Card, Chip } from "@/components/ui/primitives";
+import { ExpandCard, ExpandChevron, WhenOpen } from "@/components/ui/ExpandCard";
+import { BUCKET_TONE, Button, Chip } from "@/components/ui/primitives";
 import { bucketLabel, type Rule } from "./types";
 
 const STATUS_TONE = { PENDING: "neutral", LEARNED: "blue", KEPT: "green" } as const;
@@ -25,15 +27,18 @@ export function RuleCard({ rule, allRules, onChanged }: { rule: Rule; allRules: 
   }
 
   return (
-    <Card hero>
-      <p className="flex items-center gap-3 text-[15px] font-semibold">
+    <ExpandCard hero hover>
+      <div className="flex items-center gap-3 text-[15px] font-semibold">
         <span className="grid size-8 place-items-center rounded-[10px] bg-white text-blue"><Icon name="zap" size={16} /></span>
-        New rule learned
-      </p>
-      <p className="mt-3 text-[13px] leading-5 text-nav">
-        You tagged &ldquo;{name}&rdquo; as {rule.category.name} {times}. Future {name} entries go to {rule.category.name}
-        {rule.bucket ? ` · ${bucketLabel(rule.bucket)}` : ""} automatically.
-      </p>
+        <span className="flex-1">New rule learned</span>
+        <ExpandChevron label="what the rule does" />
+      </div>
+      <WhenOpen>
+        <p className="pt-3 text-[13px] leading-5 text-nav">
+          You tagged &ldquo;{name}&rdquo; as {rule.category.name} {times}. Future {name} entries go to {rule.category.name}
+          {rule.bucket ? ` · ${bucketLabel(rule.bucket)}` : ""} automatically.
+        </p>
+      </WhenOpen>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" variant="primary" onClick={() => run("PATCH")}>Keep rule</Button>
         <Button size="sm" onClick={() => run("DELETE")}>Undo</Button>
@@ -60,6 +65,6 @@ export function RuleCard({ rule, allRules, onChanged }: { rule: Rule; allRules: 
           </div>
         </Modal>
       )}
-    </Card>
+    </ExpandCard>
   );
 }
