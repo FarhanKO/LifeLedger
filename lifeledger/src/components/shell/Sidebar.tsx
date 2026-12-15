@@ -15,7 +15,7 @@ const GROUPS = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
       { href: "/alerts", label: "Alerts", icon: "bell" },
-      { href: "/assistant", label: "AI Assistant", icon: "sparkles" },
+      { href: "/assistant", label: "AI Assistant", icon: "ai" },
     ],
   },
   {

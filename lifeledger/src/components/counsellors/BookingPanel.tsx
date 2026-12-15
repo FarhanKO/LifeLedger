@@ -7,6 +7,7 @@ import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, cx } from "@/components/ui/primitives";
 import { AVATAR, type CounsellorCard, type Profile } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 /** "2026-11-09" + 7 days → "2026-11-16" (plain calendar maths in UTC). */
 const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -91,9 +92,8 @@ export function BookingPanel({ counsellor, initial, today, onBooked }: { counsel
 
       <label className="mt-3 block rounded-[14px] bg-white px-3 py-2 text-xs">
         <span className="text-secondary">Topic</span>
-        <select value={topic} onChange={(e) => setTopic(e.target.value)} className="mt-0.5 block w-full bg-transparent text-sm font-medium outline-none">
-          {[...counsellor.specializations, "General money check-up"].map((t) => <option key={t}>{t}</option>)}
-        </select>
+        <Picker variant="plain" label="Topic" value={topic} onChange={setTopic} className="mt-0.5 !flex" buttonClassName="w-full text-sm font-medium text-primary"
+          options={[...counsellor.specializations, "General money check-up"].map((t) => ({ value: t, label: t }))} />
       </label>
       <label className="mt-2 block rounded-[14px] bg-white px-3 py-2 text-xs"><span className="text-secondary">Short note (optional)</span>
         <textarea maxLength={400} placeholder="What would you like help with?" className="mt-1 h-14 w-full resize-none bg-transparent text-[13px] outline-none" value={note} onChange={(e) => setNote(e.target.value)} />

@@ -10,6 +10,7 @@ import { STATUS_TONE } from "@/components/sessions/MyBookings";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
+import { Picker } from "@/components/ui/Picker";
 
 export type Listing = {
   name: string; credential: string; experienceYears: number; about: string | null; specializations: string[]; languages: string[];
@@ -93,10 +94,7 @@ function Requests({ requests, openSlots, run }: { requests: Request[]; openSlots
             {proposing === r.id && (
               <div className="mt-3 flex flex-wrap items-end gap-2 rounded-[12px] bg-blue-bg p-3">
                 <Field label="One of your open slots">
-                  <select className={cx(inputClass, "min-w-[220px]")} value={slotId} onChange={(e) => setSlotId(e.target.value)}>
-                    {openSlots.length === 0 && <option value="">No open slots — add availability</option>}
-                    {openSlots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                  </select>
+                  <Picker variant="field" label="One of your open slots" value={slotId} onChange={setSlotId} buttonClassName="min-w-[220px]" options={[...(openSlots.length === 0 ? [{ value: "", label: "No open slots — add availability" }] : []), ...openSlots.map((s) => ({ value: s.id, label: s.label }))]} />
                 </Field>
                 <Button variant="primary" disabled={!slotId} onClick={() => { respond(r.id, { action: "PROPOSE", slotId }, "New time proposed — the user will accept or decline."); setProposing(null); }}>Send</Button>
                 <Button variant="ghost" onClick={() => setProposing(null)}>Cancel</Button>
@@ -134,7 +132,7 @@ function Availability({ listing, run }: { listing: Listing; run: Run }) {
         ))}
       </div>
       <div className="mt-3 flex gap-2">
-        <select aria-label="Weekday" className={inputClass} value={weekday} onChange={(e) => setWeekday(Number(e.target.value))}>{WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+        <Picker variant="field" label="Weekday" value={weekday} onChange={(v) => setWeekday(Number(v))} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />
         <input aria-label="Time" type="time" className={cx(inputClass, "!w-32 shrink-0")} value={time} onChange={(e) => setTime(e.target.value)} />
         <Button icon="plus" onClick={() => run(() => api("/api/counsellor/availability", { body: { weekday, time } }), `Added every ${WEEKDAYS[weekday]} at ${time}.`)}>Add</Button>
       </div>

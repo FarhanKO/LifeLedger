@@ -5,6 +5,7 @@ import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/primitives";
 import { BUCKETS, METHODS, type Category, type Transaction, type Wallet } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 export function EditTransactionModal({ tx, wallets, categories, onClose, onSaved }: { tx: Transaction; wallets: Wallet[]; categories: Category[]; onClose: () => void; onSaved: () => void }) {
   const [form, setForm] = useState({
@@ -64,28 +65,21 @@ export function EditTransactionModal({ tx, wallets, categories, onClose, onSaved
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category" hint={tx.autoCategorized ? "Auto-categorized — changing it teaches the rule" : undefined}>
-            <select className={inputClass} value={form.categoryId} onChange={set("categoryId")}>
-              {categories.filter((c) => c.kind === tx.type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <Picker variant="field" label="Category" value={form.categoryId} onChange={(v) => setForm({ ...form, categoryId: v })}
+              options={categories.filter((c) => c.kind === tx.type).map((c) => ({ value: c.id, label: c.name, icon: c.icon }))} />
           </Field>
           <Field label="Wallet">
-            <select className={inputClass} value={form.walletId} onChange={set("walletId")}>
-              {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            <Picker variant="field" label="Wallet" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={walletOptions(wallets)} />
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           {tx.type === "EXPENSE" && (
             <Field label="Bucket">
-              <select className={inputClass} value={form.bucket} onChange={set("bucket")}>
-                {BUCKETS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
-              </select>
+              <Picker variant="field" label="Bucket" value={form.bucket} onChange={(v) => setForm({ ...form, bucket: v })} options={BUCKETS.map((b) => ({ value: b.value, label: b.label }))} />
             </Field>
           )}
           <Field label="Payment method">
-            <select className={inputClass} value={form.method} onChange={set("method")}>
-              {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
+            <Picker variant="field" label="Payment method" value={form.method} onChange={(v) => setForm({ ...form, method: v })} options={METHODS.map((m) => ({ value: m.value, label: m.label }))} />
           </Field>
         </div>
         <Field label="Note"><input className={inputClass} value={form.note} onChange={set("note")} placeholder="Optional" /></Field>

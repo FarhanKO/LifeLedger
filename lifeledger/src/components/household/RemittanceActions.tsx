@@ -8,6 +8,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip, Notice, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type * as householdService from "@/server/modules/household/service";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Wallet = { id: string; name: string; balanceText: string };
 type Linkable = { id: string; label: string; walletId: string };
@@ -38,23 +39,20 @@ export function AddRemittanceButton({ wallets, linkable, today }: { wallets: Wal
         <Modal title="Money received from abroad" onClose={() => setOpen(false)}>
           <form onSubmit={save} className="space-y-3">
             <div className="grid grid-cols-[110px_1fr] gap-3">
-              <Field label="Currency"><select className={inputClass} value={form.currency} onChange={set("currency")}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select></Field>
+              <Field label="Currency"><Picker variant="field" label="Currency" value={form.currency} onChange={(v) => setForm({ ...form, currency: v })} options={CURRENCIES.map((c) => ({ value: c, label: c }))} /></Field>
               <Field label="Amount sent"><input className={inputClass} inputMode="decimal" value={form.amount} onChange={set("amount")} placeholder="200" required autoFocus /></Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Channel"><select className={inputClass} value={form.channel} onChange={set("channel")}>{CHANNELS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+              <Field label="Channel"><Picker variant="field" label="Channel" value={form.channel} onChange={(v) => setForm({ ...form, channel: v })} options={CHANNELS.map(([k, v]) => ({ value: k, label: v }))} /></Field>
               <Field label="Name"><input className={inputClass} value={form.channelName} onChange={set("channelName")} placeholder="Payoneer" required /></Field>
               <Field label="৳ credited to you"><input className={inputClass} inputMode="decimal" value={form.creditedBdt} onChange={set("creditedBdt")} required /></Field>
               <Field label="Fees (৳)"><input className={inputClass} inputMode="decimal" value={form.fees} onChange={set("fees")} /></Field>
               <Field label="Received on"><input className={inputClass} type="date" max={today} value={form.receivedOn} onChange={set("receivedOn")} /></Field>
-              <Field label="Into wallet"><select className={inputClass} value={form.walletId} onChange={set("walletId")} disabled={Boolean(form.linkTransactionId)}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+              <Field label="Into wallet"><Picker variant="field" label="Into wallet" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} disabled={Boolean(form.linkTransactionId)} options={walletOptions(wallets)} /></Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.incentiveCredited} onChange={(e) => setForm({ ...form, incentiveCredited: e.target.checked })} />The 2.5% government incentive is included</label>
             <Field label="Already in Transactions?" hint="Link it so the income isn't counted twice.">
-              <select className={inputClass} value={form.linkTransactionId} onChange={(e) => pickLink(e.target.value)}>
-                <option value="">No — record the income now</option>
-                {linkable.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-              </select>
+              <Picker variant="field" label="Already in Transactions?" value={form.linkTransactionId} onChange={pickLink} options={[{ value: "", label: "No — record the income now" }, ...linkable.map((l) => ({ value: l.id, label: l.label }))]} />
             </Field>
             <Notice>{error}</Notice>
             <Button variant="primary" className="w-full" icon="check" disabled={busy}>Save and compare</Button>

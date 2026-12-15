@@ -7,6 +7,7 @@ import type { Contact } from "@/components/help/HelpDirectory";
 import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx, type Tone } from "@/components/ui/primitives";
+import { Picker } from "@/components/ui/Picker";
 
 export type Application = { id: string; name: string; email: string | null; phone: string | null; credential: string; experienceYears: number; specializations: string[]; languages: string[]; feeText: string; about: string | null; status: string; reviewNote: string | null; applied: string };
 export type Report = { id: string; reason: string; status: string; reporter: string; when: string; post: { id: string; title: string; board: string; hidden: boolean } };
@@ -130,7 +131,7 @@ function ContactModal({ contact, onClose, onSaved }: { contact: AdminContact | n
   return (
     <Modal title={contact ? `Edit ${contact.title}` : "New directory entry"} onClose={onClose} wide>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        <Field label="Emergency type"><select className={inputClass} value={f.type} onChange={set("type")}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
+        <Field label="Emergency type"><Picker variant="field" label="Emergency type" value={f.type} onChange={(v) => setF({ ...f, type: v })} options={TYPES.map((t) => ({ value: t, label: t }))} /></Field>
         <Field label="Icon name" hint="e.g. phone, scale, landmark, shield, briefcase, heart-pulse"><input className={inputClass} value={f.icon} onChange={set("icon")} /></Field>
         <Field label="Title"><input className={inputClass} required value={f.title} onChange={set("title")} placeholder="999" /></Field>
         <Field label="Subtitle"><input className={inputClass} required value={f.subtitle} onChange={set("subtitle")} placeholder="Medical · police · fire" /></Field>

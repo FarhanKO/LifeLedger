@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { BookingPanel } from "./BookingPanel";
 import { AVATAR, LANGUAGES, SPECIALIZATIONS, type CounsellorCard, type Profile, type SearchResult } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 const FEES = [
   { label: "Any fee" },
@@ -17,7 +18,9 @@ const FEES = [
 ];
 const RATINGS = [0, 4, 4.5, 4.8];
 
-const pill = "h-11 rounded-[14px] px-4 text-sm font-medium outline-none appearance-none cursor-pointer";
+// Filter pills: soft grey, dark once a filter is set. (! overrides the picker's own pill look.)
+const pill = "!h-11 !rounded-[14px] !border-transparent !px-4 text-sm";
+const ON = "!bg-ink !text-white [&_svg]:!text-white";
 
 export function Directory({ initial, initialProfile, initialSelected, days, today }: { initial: SearchResult; initialProfile: Profile | null; initialSelected: string; days: { value: string; label: string }[]; today: string }) {
   const [result, setResult] = useState(initial);
@@ -72,30 +75,22 @@ export function Directory({ initial, initialProfile, initialSelected, days, toda
           <Icon name="search" size={16} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or topic" className="min-w-0 flex-1 bg-transparent text-primary outline-none placeholder:text-secondary" aria-label="Search by name or topic" />
         </label>
-        <select aria-label="Specialisation" value={specialization} onChange={(e) => setSpecialization(e.target.value)} className={cx(pill, specialization ? "bg-ink text-white" : "bg-card")}>
-          <option value="">All specialisations</option>
-          {SPECIALIZATIONS.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value)} className={cx(pill, language ? "bg-ink text-white" : "bg-card")}>
-          <option value="">Bangla, English</option>
-          {LANGUAGES.map((l) => <option key={l} value={l}>{l} only</option>)}
-        </select>
-        <select aria-label="Fee range" value={fee} onChange={(e) => setFee(Number(e.target.value))} className={cx(pill, fee ? "bg-ink text-white" : "bg-card")}>
-          {FEES.map((f, i) => <option key={f.label} value={i}>{f.label}</option>)}
-        </select>
-        <select aria-label="Minimum rating" value={rating} onChange={(e) => setRating(Number(e.target.value))} className={cx(pill, rating ? "bg-ink text-white" : "bg-card")}>
-          {RATINGS.map((r) => <option key={r} value={r}>{r ? `Rating ${r}+` : "Any rating"}</option>)}
-        </select>
-        <select aria-label="Available date" value={date} onChange={(e) => setDate(e.target.value)} className={cx(pill, date ? "bg-ink text-white" : "bg-card")}>
-          <option value="">Any day (2 weeks)</option>
-          {days.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-        </select>
+        <Picker label="Specialisation" value={specialization} onChange={setSpecialization} buttonClassName={cx(pill, specialization ? ON : "!bg-card")}
+          options={[{ value: "", label: "All specialisations" }, ...SPECIALIZATIONS.map((s) => ({ value: s, label: s }))]} />
+        <Picker label="Language" value={language} onChange={setLanguage} buttonClassName={cx(pill, language ? ON : "!bg-card")}
+          options={[{ value: "", label: "Bangla, English" }, ...LANGUAGES.map((l) => ({ value: l, label: `${l} only` }))]} />
+        <Picker label="Fee range" value={fee} onChange={(v) => setFee(Number(v))} buttonClassName={cx(pill, fee > 0 ? ON : "!bg-card")}
+          options={FEES.map((f, i) => ({ value: String(i), label: f.label }))} />
+        <Picker label="Minimum rating" value={rating} onChange={(v) => setRating(Number(v))} buttonClassName={cx(pill, rating > 0 ? ON : "!bg-card")}
+          options={RATINGS.map((r) => ({ value: String(r), label: r ? `Rating ${r}+` : "Any rating" }))} />
+        <Picker label="Available date" value={date} onChange={setDate} buttonClassName={cx(pill, date ? ON : "!bg-card")}
+          options={[{ value: "", label: "Any day (2 weeks)" }, ...days.map((d) => ({ value: d.value, label: d.label }))]} />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 space-y-4">
           <Card hero className="flex items-start gap-4">
-            <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-white text-blue"><Icon name="sparkles" size={20} /></span>
+            <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-white text-blue"><Icon name="user-check" size={20} /></span>
             <div>
               <p className="caption !text-blue">Smart match</p>
               <p className="mt-1 text-[13px] text-nav">{result.smartMatch.message}</p>

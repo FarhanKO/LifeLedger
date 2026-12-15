@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
-import { Field, Modal, inputClass } from "@/components/ui/Modal";
+import { Field, Modal } from "@/components/ui/Modal";
 import { Button, Card, Chip, Notice, Progress } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import { formatTaka } from "@/server/core/money";
 import type { Budget, Preview, TradeOff, WalletOption } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 export function BudgetSide({ budget: b, preview, wallets }: { budget: Budget; preview: Preview | null; wallets: WalletOption[] }) {
   return (
@@ -47,9 +48,8 @@ function Rebalancer({ budget: b, preview }: { budget: Budget; preview: Preview |
             <Button variant="primary" size="sm" icon="check" onClick={() => setOpen(true)}>Review &amp; accept</Button>
             <label className="flex h-9 items-center gap-1.5 rounded-[14px] border border-line bg-white px-3 text-sm font-semibold">
               <Icon name="sliders" size={15} />Max cut
-              <select value={b.maxCutPct} onChange={(e) => setMaxCut(Number(e.target.value))} className="bg-transparent outline-none" aria-label="Largest cut per line">
-                {[10, 15, 20].map((p) => <option key={p} value={p}>{p}%</option>)}
-              </select>
+              <Picker variant="plain" label="Largest cut per line" value={b.maxCutPct} onChange={(v) => setMaxCut(Number(v))}
+                options={[10, 15, 20].map((p) => ({ value: String(p), label: `${p}%` }))} />
             </label>
           </div>
         </>
@@ -151,9 +151,7 @@ function SaveCatchUp({ catchUp, wallets, onClose }: { catchUp: Budget["catchUps"
       <form onSubmit={save} className="space-y-4">
         <p className="text-sm text-nav">This month&apos;s catch-up moves into your emergency fund and is recorded in Transactions.</p>
         <Field label="From wallet">
-          <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-            {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-          </select>
+          <Picker variant="field" label="From wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} />
         </Field>
         {error && <p className="rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
         <Button variant="primary" icon="check" className="w-full">Save to the fund</Button>
@@ -223,9 +221,7 @@ function TradeOffCard({ budget: b }: { budget: Budget }) {
         <h2 className="text-lg font-semibold">Trade-off</h2>
         <span className="text-sm font-medium text-blue">−{formatTaka(cut)} / month</span>
       </div>
-      <select className={`${inputClass} mt-3 !h-9`} value={lineId} onChange={(e) => { setLineId(e.target.value); setResult(null); const l = options.find((x) => x.id === e.target.value); if (l) setCut(Math.min(cut, l.planned)); }} aria-label="Line to cut">
-        {options.map((l) => <option key={l.id} value={l.id}>{l.name} · {l.plannedText}</option>)}
-      </select>
+      <Picker variant="field" label="Line to cut" value={lineId} onChange={(v) => { setLineId(v); setResult(null); const l = options.find((x) => x.id === v); if (l) setCut(Math.min(cut, l.planned)); }} buttonClassName="mt-3 !h-9" options={options.map((l) => ({ value: l.id, label: `${l.name} · ${l.plannedText}` }))} />
       <input type="range" min={100} max={Math.max(100, line.planned)} step={100} value={cut} onChange={(e) => setCut(Number(e.target.value))} className="mt-4 w-full accent-ink" aria-label="Monthly cut" />
       {result && (
         <div className="mt-3 space-y-2 text-xs">

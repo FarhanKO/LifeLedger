@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* `simple:` variant: styles that apply only in Simple view, e.g. `simple:hidden` on an explanation sentence.
+   The view mode is the data-view attribute set by ViewModeProvider (components/ui/Reveal.tsx). */
+@custom-variant simple (&:where([data-view="simple"] *));
+
 /* LifeLedger design tokens (from the Figma design system, node 1:40). */
 @theme {
   --font-sans: var(--font-jakarta), var(--font-taka), ui-sans-serif, system-ui, sans-serif;
@@ -66,6 +70,7 @@ body {
   --animate-fade-out: fade-out 160ms ease-in forwards;
   --animate-pop-in: pop-in 200ms var(--ease-out-soft) backwards;
   --animate-pop-out: pop-out 150ms ease-in forwards;
+  --animate-menu-in: menu-in 160ms var(--ease-out-soft) backwards; /* drop-down lists (ui/Picker.tsx) */
   --animate-sheet-up: sheet-up 250ms var(--ease-out-soft) backwards;
   --animate-sheet-down: sheet-down 180ms ease-in forwards;
   --animate-expand: expand 240ms var(--ease-out-soft);
@@ -91,6 +96,9 @@ body {
   }
   @keyframes pop-in {
     from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  }
+  @keyframes menu-in {
+    from { opacity: 0; transform: translateY(var(--menu-shift, -4px)) scale(0.96); }
   }
   @keyframes pop-out {
     to { opacity: 0; transform: translateY(6px) scale(0.98); }
@@ -151,6 +159,12 @@ body {
   animation: var(--animate-page-in);
 }
 
+/* Text hidden in Simple view fades in when the user switches to Detailed (an element starts its animation
+   again when it goes from display: none to shown). */
+[data-view="detailed"] .simple\:hidden {
+  animation: var(--animate-fade-in);
+}
+
 /* Press feedback: buttons shrink a little while pressed. In the base layer, so a button's own Tailwind classes
    (e.g. active:scale-90, transition-colors) still win. Full-width buttons such as list rows are left alone. */
 @layer base {
@@ -168,6 +182,13 @@ body {
     }
   }
 }
+
+/* Dashboard news row: for people who want less motion it never moves on its own (NewsReads.tsx), so the second copy
+   of the list, which is only there for looping, is hidden. */
+@media (prefers-reduced-motion: reduce) {
+  .news-copy { display: none; }
+}
+[data-motion="reduce"] .news-copy { display: none; }
 
 /* Homepage: links to #sections glide instead of jumping, and stop below the sticky top bar. */
 html:has(.landing) {

@@ -2,6 +2,7 @@
 // (Safe to Spend, Things to Know, Suggestions). Every figure comes from the cashflow and insights services.
 // Layout follows "headline first": each card shows one big number and a sentence; the breakdowns sit behind
 // "Show details" (Reveal) and open when the user clicks the number, or all at once in Detailed view.
+// Simple view also hides the explanation sentences (`simple:hidden`), so it shows numbers, titles and actions only.
 import Link from "next/link";
 import { CompareBars } from "@/components/charts/Charts";
 import { ExplainButton } from "@/components/dashboard/Explain";
@@ -44,7 +45,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     cashflow.health(user.id),
     insights.dashboard(user.id),
     consultations.dashboardPlan(user.id),
-    insights.newsFor(user.id, 8),
+    insights.newsFor(user.id, 12),
     insights.newsStatus(),
     ml.insight(user.id).catch(() => ({ ready: false as const, reason: "The forecast models could not be loaded right now." })),
   ]);
@@ -64,7 +65,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         subtitle="Where your money comes from, where it goes, and how healthy it is"
         actions={
           <>
-            <Button variant="soft" icon="sparkles" href="/assistant">Ask about my money</Button>
+            <Button variant="soft" icon="ai" href="/assistant">Ask about my money</Button>
             <Button variant="primary" icon="plus" href="/transactions">Add transaction</Button>
           </>
         }
@@ -81,7 +82,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <span className={cx("num text-[40px] font-bold leading-none", safe.amount <= 0 && "text-red")}>{safe.amountText}</span>
             {safe.amount > 0 && <span className="text-sm text-nav">≈ {safe.perDayText} a day</span>}
           </p>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-nav">{safe.text}</p>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-nav simple:hidden">{safe.text}</p>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             <ExplainButton subject="safe" itemKey="safe" />
           </div>
@@ -108,7 +109,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             items={insight.thingsToKnow.map((t) => (
               <div key={t.key} className="rounded-inner bg-white p-3.5">
                 <p className="flex items-center gap-2 text-sm font-semibold"><span className={cx("size-2 shrink-0 rounded-full", DOT[t.tone] ?? "bg-blue")} />{t.title}</p>
-                <p className="mt-1 text-xs leading-5 text-nav">{t.text}</p>
+                <p className="mt-1 text-xs leading-5 text-nav simple:hidden">{t.text}</p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
                   {t.link && <Link href={t.link} className="inline-flex items-center gap-1 text-xs font-semibold text-blue hover:underline">{t.linkLabel}<Icon name="arrow-right" size={13} /></Link>}
                   <ExplainButton subject="thing" itemKey={t.key} />
@@ -133,14 +134,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <Card className="mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Suggestions for you</h2>
-          <span className="text-xs text-secondary" title="Ranked by impact and urgency · your 👍 / 👎 change the order">Most important first</span>
+          <span className="text-xs text-secondary simple:hidden" title="Ranked by impact and urgency · your 👍 / 👎 change the order">Most important first</span>
         </div>
         <Suggestions items={insight.suggestions} />
-      </Card>
-
-      {/* News & reads — NewsData.io articles, the user's own money topics first */}
-      <Card className="mt-4">
-        <NewsReads items={news} status={newsStatus} />
       </Card>
 
       {/* Cash-flow analysis */}
@@ -148,7 +144,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div id="cashflow" className="flex scroll-mt-24 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-semibold">Cash flow · {flow.label}</h2>
-            <p className="text-xs text-secondary">Income by source and where it went, by bucket</p>
+            <p className="text-xs text-secondary simple:hidden">Income by source and where it went, by bucket</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link href={link(flow.prev, period)} className="grid size-9 place-items-center rounded-full bg-white" aria-label="Previous period"><Icon name="chevron-left" size={16} /></Link>
@@ -259,7 +255,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Card>
           <h2 className="text-lg font-semibold">End-of-month forecast</h2>
           <p className={cx("num mt-3 text-[32px] font-bold leading-none", forecast.negative && "text-red")}>{forecast.closingText}</p>
-          <p className="mt-2 text-sm leading-6 text-nav">{forecast.text}</p>
+          <p className="mt-2 text-sm leading-6 text-nav simple:hidden">{forecast.text}</p>
           <Reveal id="month-end-details" label="How we got this" hideLabel="Hide the working" className="mt-3">
           <div className="space-y-2 text-[13px]">
             <Row label="In your wallets now" value={forecast.walletsText} />
@@ -280,7 +276,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <p className="mt-3 rounded-inner bg-white p-4 text-sm text-secondary">{model.reason}</p>
         ) : (
           <>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 simple:sm:grid-cols-2">
               <div className="rounded-inner bg-white p-4">
                 <p className="text-xs text-secondary">Spending forecast · {model.nextMonth.label}</p>
                 <p className="num mt-1 text-2xl font-bold">{model.nextMonth.amountText}</p>
@@ -291,7 +287,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 <p className="num mt-1 text-2xl font-bold">{model.risk.pct}%</p>
                 <Progress value={model.risk.pct} className="mt-2 h-1.5 !bg-card" barClass={BAR[model.risk.tone]} />
               </div>
-              <div className="rounded-inner bg-white p-4">
+              <div className="rounded-inner bg-white p-4 simple:hidden">
                 <p className="text-xs text-secondary">Compared with {model.peers.count} households like you</p>
                 <p className="mt-1 text-[13px] leading-5 text-nav">{model.peers.text}</p>
               </div>
@@ -347,7 +343,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </div>
             </Reveal>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-secondary">{model.model.source}. Estimates, not advice.</span>
+              <span className="text-[11px] text-secondary simple:invisible">{model.model.source}. Estimates, not advice.</span>
               <ExplainButton subject="forecast" itemKey="forecast" />
             </div>
           </>
@@ -365,7 +361,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             items={pattern.items.map((p) => (
               <div key={p.key} className="rounded-inner bg-white p-3.5">
                 <p className="flex items-center gap-2 text-sm font-semibold"><span className={cx("size-2 rounded-full", DOT[p.tone])} />{p.title}</p>
-                <p className="mt-1 text-xs leading-5 text-nav">{p.text}</p>
+                <p className="mt-1 text-xs leading-5 text-nav simple:hidden">{p.text}</p>
               </div>
             ))}
           />
@@ -377,7 +373,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <h2 className="text-lg font-semibold">Income stability</h2>
             {pattern.stability.cvPercent !== null && <Chip tone={STABILITY_TONE[pattern.stability.label]} dot>{pattern.stability.label}</Chip>}
           </div>
-          <p className="mt-2 text-sm leading-6 text-nav">{pattern.stability.text}</p>
+          <p className="mt-2 text-sm leading-6 text-nav simple:hidden">{pattern.stability.text}</p>
           <Reveal label="See the last 6 months" hideLabel="Hide the months" className="mt-3">
           <div className="flex h-[120px] items-end justify-between gap-2">
             {pattern.stability.months.map((m) => {
@@ -414,6 +410,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <Button size="sm" variant="soft" icon="chevron-right" className="mt-3" href={`/sessions?id=${plan.bookingId}`}>Open the session</Button>
         </Card>
       )}
+
+      {/* News & reads at the bottom — NewsData.io articles from the last few days, the user's own money topics first */}
+      <Card className="mt-4">
+        <NewsReads items={news} status={newsStatus} />
+      </Card>
     </>
   );
 }

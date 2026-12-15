@@ -13,6 +13,7 @@ import { useHeightTransition, useViewState } from "@/components/ui/Reveal";
 import { useAction } from "@/components/ui/useAction";
 import { BudgetSide } from "./BudgetSide";
 import type { Budget, Line, Preview, WalletOption } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 export function BudgetView({ budget: b, preview, templates, wallets }: { budget: Budget; preview: Preview | null; templates: string[]; wallets: WalletOption[] }) {
   const router = useRouter();
@@ -182,9 +183,8 @@ function TemplatePicker({ month, current, templates }: { month: string; current:
     <>
       <label className="flex h-6 items-center gap-1 rounded-full bg-white px-2.5 text-xs font-medium text-nav">
         Template
-        <select value={current} disabled={busy} onChange={(e) => change(e.target.value)} className="bg-transparent font-semibold text-primary outline-none" aria-label="Budget template">
-          {templates.map((t) => <option key={t}>{t}</option>)}
-        </select>
+        <Picker variant="plain" label="Budget template" value={current} disabled={busy} onChange={change} buttonClassName="font-semibold text-primary"
+          options={templates.map((t) => ({ value: t, label: t }))} />
       </label>
       {error && <span role="alert" className="text-xs text-red">{error}</span>}
     </>
@@ -235,11 +235,9 @@ export function NoBudget({ month, monthLabel, templates, lifeStage }: { month: s
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Life-stage template">
-            <select className={inputClass} value={template} onChange={(e) => setTemplate(e.target.value)}>
-              {templates.map((t) => <option key={t}>{t}</option>)}
-            </select>
+            <Picker variant="field" label="Life-stage template" value={template} onChange={setTemplate} options={templates.map((t) => ({ value: t, label: t }))} />
           </Field>
-          <Button variant="primary" icon={busy ? "loader" : "sparkles"} disabled={busy} onClick={generate}>{busy ? "Building…" : "Generate plan"}</Button>
+          <Button variant="primary" icon={busy ? "loader" : "zap"} disabled={busy} onClick={generate}>{busy ? "Building…" : "Generate plan"}</Button>
         </div>
       </div>
       {error && <p className="mt-3 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}

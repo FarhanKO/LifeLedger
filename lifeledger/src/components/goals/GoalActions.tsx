@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Notice } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Wallet = { id: string; name: string; balanceText: string };
 type Kind = { key: string; label: string };
@@ -39,10 +40,10 @@ export function GoalFormButton({ kinds, goal, minDate }: { kinds: Kind[]; goal?:
             <Field label="Goal"><input className={inputClass} value={form.name} onChange={set("name")} placeholder="Laptop upgrade" required autoFocus /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Type">
-                <select className={inputClass} value={form.kind} onChange={set("kind")}>{kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
+                <Picker variant="field" label="Type" value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={kinds.map((k) => ({ value: k.key, label: k.label }))} />
               </Field>
               <Field label="Priority">
-                <select className={inputClass} value={form.priority} onChange={set("priority")}>{PRIORITIES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                <Picker variant="field" label="Priority" value={form.priority} onChange={(v) => setForm({ ...form, priority: v })} options={PRIORITIES.map(([k, v]) => ({ value: k, label: v }))} />
               </Field>
               <Field label="Target (৳)"><input className={inputClass} inputMode="decimal" value={form.target} onChange={set("target")} required /></Field>
               <Field label="By"><input className={inputClass} type="date" min={minDate} value={form.targetDate} onChange={set("targetDate")} required /></Field>
@@ -87,7 +88,7 @@ export function ContributeButton({ goalId, name, suggested, wallets }: { goalId:
             <form onSubmit={save} className="space-y-3">
               <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
               <Field label="From wallet">
-                <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}</select>
+                <Picker variant="field" label="From wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} />
               </Field>
               <Notice>{error}</Notice>
               <Button variant="primary" className="w-full" icon="check" disabled={busy}>Save</Button>

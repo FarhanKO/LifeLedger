@@ -18,7 +18,7 @@ import * as onboarding from "@/server/modules/onboarding/service";
 import * as tax from "@/server/modules/tax/service";
 import * as tracker from "@/server/modules/tracker/service";
 import { seriesFacts, seriesStats, type Facts, type Series } from "./explain-rules";
-import { billJump, newsRefreshWait, newsTopic, rank, rankNews, safeToSpend as safeToSpendRule, weight, type Candidate, type NewsInterests } from "./rules";
+import { billJump, freshNews, newsInterests, newsIsStale, newsRefreshWait, newsTopic, rank, rankNews, safeToSpend as safeToSpendRule, weight, type Candidate } from "./rules";
 
 const NOT_INCOME = ["Money borrowed", "IOU repaid to me", "Festival bonus"];
 
@@ -113,30 +113,41 @@ export async function refreshNews() {
   return { mode: newsMode(), fetched: articles.length, removed: removed.count };
 }
 
-/** The topics this user has something in, with the reason shown under the article. */
-async function newsInterests(userId: string): Promise<NewsInterests> {
-  const [debts, remittances, deadline] = await Promise.all([
-    debt.openDebts(userId), prisma.remittance.count({ where: { userId } }), tax.deadlineInfo(userId).catch(() => null),
+/** Gathers the facts newsInterests (rules.ts) needs from the user's own records. */
+async function userNewsInterests(userId: string) {
+  const [plan, debts, remittances, deadline, goalList, wallets, month] = await Promise.all([
+    onboarding.planningInputs(userId), debt.openDebts(userId), prisma.remittance.count({ where: { userId } }),
+    tax.deadlineInfo(userId).catch(() => null), goals.progress(userId), tracker.listWallets(userId), tracker.monthSummary(userId),
   ]);
-  const interests: NewsInterests = { prices: "Affects your monthly bills" };
-  if (debts.length > 0) interests.loans = `You are repaying ${debts[0].name}`;
-  if (remittances > 0) interests.remittance = "You receive remittances";
-  if (deadline && deadline.needed > 0) interests.tax = "You still have tax rebate room";
-  return interests;
+  // Most important unfinished goal: priority 1 (high) first.
+  const goal = goalList.filter((g) => g.saved < g.target).sort((a, b) => a.priority - b.priority)[0];
+  return newsInterests({
+    incomeType: plan?.incomeType ?? null,
+    loanName: debts[0]?.name ?? null,
+    receivesRemittance: remittances > 0,
+    taxRoomLeft: Boolean(deadline && deadline.needed > 0),
+    goalName: goal?.name ?? null,
+    mobileWallets: wallets.wallets.filter((w) => w.type === "MOBILE").map((w) => w.name),
+    hasBank: wallets.wallets.some((w) => w.type === "BANK"),
+    overspending: month.surplus < 0,
+  });
 }
 
 /**
- * The user's personalised news list. The first visit fills an empty table; after that the daily
- * cron (/api/cron/news) keeps it fresh. If NewsData.io fails, the page still shows what is saved.
+ * The user's personalised news list: articles from the last few days only (freshNews), their own topics first.
+ * The daily cron (/api/cron/news, 05:00 Dhaka) fetches new articles. If it has not run for 24 hours (for example
+ * on a local machine, where there is no cron), the first dashboard visit fetches instead.
+ * If NewsData.io fails, the page still shows what is saved.
  */
 export async function newsFor(userId: string, limit = 4) {
-  if ((await prisma.newsArticle.count()) === 0) await refreshNews().catch((err) => console.error("News refresh failed", err));
+  const last = (await prisma.newsArticle.aggregate({ _max: { fetchedAt: true } }))._max.fetchedAt;
+  if (newsIsStale(last, new Date())) await refreshNews().catch((err) => console.error("News refresh failed", err));
   const [articles, interests] = await Promise.all([
-    prisma.newsArticle.findMany({ orderBy: { publishedAt: "desc" }, take: 30 }), newsInterests(userId),
+    prisma.newsArticle.findMany({ orderBy: { publishedAt: "desc" }, take: 30 }), userNewsInterests(userId),
   ]);
-  return rankNews(articles, interests, limit).map((a) => ({
+  return rankNews(freshNews(articles), interests, limit).map((a) => ({
     id: a.id, title: a.title, description: a.description, link: a.link, source: a.source, topic: a.topic, why: a.why,
-    publishedLabel: fmtDay(dhakaDay(a.publishedAt)),
+    imageUrl: a.imageUrl, publishedLabel: fmtDay(dhakaDay(a.publishedAt)),
   }));
 }
 

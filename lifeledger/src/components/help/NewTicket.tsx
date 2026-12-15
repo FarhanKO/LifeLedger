@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, cx } from "@/components/ui/primitives";
 import type { ArticleSummary } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 export function NewTicket({ categories, onClose }: { categories: Record<string, string>; onClose: () => void }) {
   const router = useRouter();
@@ -31,6 +32,7 @@ export function NewTicket({ categories, onClose }: { categories: Record<string, 
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!category) return setError("Choose what it is about.");
     setBusy(true);
     setError("");
     try {
@@ -46,10 +48,7 @@ export function NewTicket({ categories, onClose }: { categories: Record<string, 
     <Modal title="Contact support" onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
         <Field label="What is it about?">
-          <select className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)} required>
-            <option value="" disabled>Choose one</option>
-            {Object.entries(categories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
+          <Picker variant="field" label="What is it about?" value={category} onChange={setCategory} placeholder="Choose one" options={Object.entries(categories).map(([key, label]) => ({ value: key, label }))} />
         </Field>
         <Field label="Subject" hint="One line, e.g. “Statement import says every row is a duplicate”">
           <input className={inputClass} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={100} required minLength={5} />

@@ -8,6 +8,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip, Empty, IconTile, Notice, Progress, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type * as debtService from "@/server/modules/debt/service";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Debt = Awaited<ReturnType<typeof debtService.list>>["debts"][number];
 type Schedule = Awaited<ReturnType<typeof debtService.schedule>>;
@@ -117,9 +118,7 @@ function PayModal({ debt, extra, wallets, onClose }: { debt: Debt; extra: boolea
             <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
           </Field>
           <Field label="From wallet">
-            <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-              {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-            </select>
+            <Picker variant="field" label="From wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} />
           </Field>
           <Notice>{error}</Notice>
           <Button variant="primary" className="w-full" icon="check" disabled={busy}>Pay {amount ? `৳${amount}` : ""}</Button>
@@ -211,7 +210,7 @@ export function AddDebtButton({ wallets, bills }: { wallets: WalletOption[]; bil
           <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
             <Field label="Name"><input className={inputClass} value={form.name} onChange={set("name")} placeholder="Laptop loan" required autoFocus /></Field>
             <Field label="Type">
-              <select className={inputClass} value={form.kind} onChange={set("kind")}>{KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
+              <Picker variant="field" label="Type" value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={KINDS.map((k) => ({ value: k.key, label: k.label }))} />
             </Field>
             <Field label="Lender"><input className={inputClass} value={form.lender} onChange={set("lender")} placeholder="BRAC Bank" required /></Field>
             <Field label="Interest (% a year)"><input className={inputClass} inputMode="decimal" value={form.ratePct} onChange={set("ratePct")} placeholder="14" required /></Field>
@@ -220,16 +219,13 @@ export function AddDebtButton({ wallets, bills }: { wallets: WalletOption[]; bil
             <Field label="Monthly installment (৳)"><input className={inputClass} inputMode="decimal" value={form.installment} onChange={set("installment")} required /></Field>
             <Field label="Tenure (months)"><input className={inputClass} type="number" min={1} value={form.tenureMonths} onChange={set("tenureMonths")} required /></Field>
             <Field label="Installment already in the calendar?" hint="Pick it to link it, or leave empty to create a new monthly bill.">
-              <select className={inputClass} value={form.linkBillId} onChange={set("linkBillId")}>
-                <option value="">No — create the bill</option>
-                {bills.map((b) => <option key={b.id} value={b.id}>{b.name} · {b.amountText}</option>)}
-              </select>
+              <Picker variant="field" label="Installment already in the calendar?" value={form.linkBillId} onChange={(v) => setForm({ ...form, linkBillId: v })} options={[{ value: "", label: "No — create the bill" }, ...bills.map((b) => ({ value: b.id, label: `${b.name} · ${b.amountText}` }))]} />
             </Field>
             {!form.linkBillId && (
               <>
                 <Field label="Due day of the month"><input className={inputClass} type="number" min={1} max={31} value={form.dueDay} onChange={set("dueDay")} /></Field>
                 <Field label="Paid from">
-                  <select className={inputClass} value={form.walletId} onChange={set("walletId")}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+                  <Picker variant="field" label="Paid from" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={walletOptions(wallets)} />
                 </Field>
               </>
             )}

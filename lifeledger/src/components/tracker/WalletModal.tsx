@@ -5,6 +5,7 @@ import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/primitives";
 import type { Wallet } from "./types";
+import { Picker, walletIcon } from "@/components/ui/Picker";
 
 const TYPES = [
   { value: "CASH", label: "Cash in hand" },
@@ -53,9 +54,8 @@ export function WalletModal({ wallet, onClose, onSaved }: { wallet: Wallet | nul
         <Field label="Name"><input className={inputClass} value={form.name} onChange={set("name")} placeholder="e.g. City Bank" required maxLength={40} /></Field>
         {!editing && (
           <Field label="Type">
-            <select className={inputClass} value={form.type} onChange={set("type")}>
-              {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-            </select>
+            <Picker variant="field" label="Type" value={form.type} onChange={(v) => setForm({ ...form, type: v as typeof form.type })}
+              options={TYPES.map((t) => ({ value: t.value, label: t.label, icon: walletIcon({ type: t.value, name: t.label }) }))} />
           </Field>
         )}
         <div className="grid grid-cols-2 gap-3">

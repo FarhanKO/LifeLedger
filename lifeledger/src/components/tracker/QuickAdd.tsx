@@ -6,6 +6,7 @@ import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { BUCKET_TONE, Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { BUCKETS, METHODS, bucketLabel, type Category, type Suggestion, type Wallet } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Props = {
   type: "EXPENSE" | "INCOME";
@@ -100,9 +101,7 @@ export function QuickAdd({ type, setType, wallets, categories, today, onSaved }:
         <div className="rounded-[16px] bg-white px-4 py-3">
           <div className="flex items-center justify-between text-xs text-secondary">
             <span>Amount</span>
-            <select className="bg-transparent text-right text-[13px] text-secondary outline-none" value={walletId} onChange={(e) => setWalletId(e.target.value)} aria-label="Wallet">
-              {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            <Picker variant="plain" label="Wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} buttonClassName="text-[13px]" />
           </div>
           <div className="mt-1 flex items-center gap-1 text-2xl font-bold">
             <span>৳</span>
@@ -118,10 +117,8 @@ export function QuickAdd({ type, setType, wallets, categories, today, onSaved }:
         <label className={rowClass}>
           <Icon name="car" size={17} className="text-secondary" />
           <span className="text-secondary">Category</span>
-          <select className="ml-auto max-w-[150px] bg-transparent text-right font-medium outline-none" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">{autoCategory ? `${autoCategory.name} · auto` : "Auto"}</option>
-            {categories.filter((c) => c.kind === type).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <Picker variant="plain" label="Category" value={categoryId} onChange={setCategoryId} className="ml-auto max-w-[170px]" buttonClassName="font-medium text-primary"
+            options={[{ value: "", label: autoCategory ? `${autoCategory.name} · auto` : "Auto", icon: "zap" }, ...categories.filter((c) => c.kind === type).map((c) => ({ value: c.id, label: c.name, icon: c.icon }))]} />
         </label>
 
         <label className={rowClass}>
@@ -137,20 +134,16 @@ export function QuickAdd({ type, setType, wallets, categories, today, onSaved }:
             {!bucket && shownBucket ? (
               <span className="ml-auto"><Chip tone={BUCKET_TONE[shownBucket]} dot>{bucketLabel(shownBucket)} · auto</Chip></span>
             ) : null}
-            <select className={cx("bg-transparent text-right font-medium outline-none", !bucket && shownBucket ? "w-5" : "ml-auto")} value={bucket} onChange={(e) => setBucket(e.target.value)} aria-label="Bucket">
-              <option value="">{shownBucket ? "" : "Auto"}</option>
-              {BUCKETS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
-            </select>
+            <Picker variant="plain" label="Bucket" value={bucket} onChange={setBucket} className={!bucket && shownBucket ? "" : "ml-auto"} buttonClassName="font-medium text-primary"
+              options={[{ value: "", label: shownBucket ? "" : "Auto" }, ...BUCKETS.map((b) => ({ value: b.value, label: b.label }))]} />
           </label>
         )}
 
         <label className={rowClass}>
           <Icon name="credit-card" size={17} className="text-secondary" />
           <span className="text-secondary">{type === "EXPENSE" ? "Paid with" : "Received via"}</span>
-          <select className="ml-auto bg-transparent text-right font-medium outline-none" value={method} onChange={(e) => setMethod(e.target.value)} aria-label="Payment method">
-            <option value="">From wallet</option>
-            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
+          <Picker variant="plain" label="Payment method" value={method} onChange={setMethod} className="ml-auto" buttonClassName="font-medium text-primary"
+            options={[{ value: "", label: "From wallet" }, ...METHODS.map((m) => ({ value: m.value, label: m.label }))]} />
         </label>
 
         <label className={rowClass}>

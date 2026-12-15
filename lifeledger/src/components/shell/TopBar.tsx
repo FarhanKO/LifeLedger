@@ -29,7 +29,7 @@ export async function TopBar({ search, initials }: { search: string; initials: s
         <span className="text-[13px] text-secondary">{fmtLong(today())}</span>
         {isUser && (
           <Link href="/assistant" className="flex h-10 items-center gap-2 rounded-full bg-active px-4 text-[13px] font-semibold hover:bg-[#cfdcf7]">
-            <Icon name="sparkles" size={16} /> Ask LifeLedger AI
+            <Icon name="ai" size={17} /> Ask LifeLedger AI
           </Link>
         )}
         {isUser && <AlertBell />}

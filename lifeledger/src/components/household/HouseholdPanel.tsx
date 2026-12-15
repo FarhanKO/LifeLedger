@@ -8,6 +8,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, Empty, Notice, Progress, cx, type Tone } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type * as householdService from "@/server/modules/household/service";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Overview = Awaited<ReturnType<typeof householdService.overview>>;
 export type Household = NonNullable<Overview["household"]>;
@@ -66,10 +67,7 @@ export function InviteButton() {
             <Field label="Name"><input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus /></Field>
             <Field label="Email" hint="They see the invitation on their Household page after signing in."><input className={inputClass} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
             <Field label="Role">
-              <select className={inputClass} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="CONTRIBUTOR">Contributor — adds and splits expenses</option>
-                <option value="VIEWER">Viewer — can only look</option>
-              </select>
+              <Picker variant="field" label="Role" value={form.role} onChange={(v) => setForm({ ...form, role: v })} options={[{ value: "CONTRIBUTOR", label: "Contributor — adds and splits expenses" }, { value: "VIEWER", label: "Viewer — can only look" }]} />
             </Field>
             <Notice>{error}</Notice>
             <Button variant="primary" className="w-full" icon="send" disabled={busy}>Send invitation</Button>
@@ -104,8 +102,8 @@ export function ExpenseButton({ h, wallets, categories }: { h: Household; wallet
             <Field label="What for"><input className={inputClass} value={form.title} onChange={set("title")} placeholder="Monthly bazaar" required autoFocus /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={form.amount} onChange={set("amount")} required /></Field>
-              <Field label="Category"><select className={inputClass} value={form.categoryName} onChange={set("categoryName")}>{categories.map((c) => <option key={c}>{c}</option>)}</select></Field>
-              <Field label="I paid from"><select className={inputClass} value={form.walletId} onChange={set("walletId")}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+              <Field label="Category"><Picker variant="field" label="Category" value={form.categoryName} onChange={(v) => setForm({ ...form, categoryName: v })} options={categories.map((c) => ({ value: c, label: c }))} /></Field>
+              <Field label="I paid from"><Picker variant="field" label="I paid from" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={walletOptions(wallets)} /></Field>
               <Field label="Date"><input className={inputClass} type="date" value={form.spentOn} onChange={set("spentOn")} /></Field>
             </div>
             <div className="flex rounded-full bg-card p-1">
@@ -164,9 +162,7 @@ export function MembersCard({ h, wallets }: { h: Household; wallets: Wallet[] })
             {h.me.isOwner && !m.isMe && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {m.status === "ACTIVE" && (
-                  <select className={cx(inputClass, "!h-8 !w-auto text-xs")} value={m.role} onChange={(e) => run(() => api(`/api/household/members/${m.id}`, { method: "PATCH", body: { role: e.target.value } }))} aria-label={`Role of ${m.name}`}>
-                    <option value="CONTRIBUTOR">Contributor</option><option value="VIEWER">Viewer</option><option value="OWNER">Owner</option>
-                  </select>
+                  <Picker variant="field" label={`Role of ${m.name}`} value={m.role} onChange={(v) => run(() => api(`/api/household/members/${m.id}`, { method: "PATCH", body: { role: v } }))} buttonClassName="!h-8 !w-auto text-xs" options={[{ value: "CONTRIBUTOR", label: "Contributor" }, { value: "VIEWER", label: "Viewer" }, { value: "OWNER", label: "Owner" }]} />
                 )}
                 <Button size="sm" variant="ghost" icon="x" className="!h-8 text-red" onClick={() => confirm(`Remove ${m.name} from the household?`) && run(() => api(`/api/household/members/${m.id}`, { method: "DELETE" }))}>Remove</Button>
               </div>
@@ -202,7 +198,7 @@ function SettleModal({ s, wallets, onClose }: { s: Household["settleUp"][number]
     <Modal title={`Pay ${s.toName} back`} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); run(() => api("/api/household/settle", { body: { toMemberId: s.to, amount, walletId } }), onClose); }} className="space-y-3">
         <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
-        <Field label="From wallet"><select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}</select></Field>
+        <Field label="From wallet"><Picker variant="field" label="From wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} /></Field>
         <p className="text-xs text-secondary">The money leaves your wallet and arrives in {s.toName}&apos;s; both of you see it in Transactions.</p>
         <Notice>{error}</Notice>
         <Button variant="primary" className="w-full" icon="check" disabled={busy}>Pay {s.toName}</Button>
@@ -259,7 +255,7 @@ export function BudgetCard({ h, categories }: { h: Household; categories: string
       </div>
       {h.me.canEdit && (
         <form onSubmit={(e) => { e.preventDefault(); run(() => api("/api/household/budget", { method: "PUT", body: form }), () => setForm({ ...form, monthlyLimit: "" })); }} className="mt-4 flex flex-wrap gap-2">
-          <select className={cx(inputClass, "!h-9 !w-auto flex-1")} value={form.categoryName} onChange={(e) => setForm({ ...form, categoryName: e.target.value })} aria-label="Category">{categories.map((c) => <option key={c}>{c}</option>)}</select>
+          <Picker variant="field" label="Category" value={form.categoryName} onChange={(v) => setForm({ ...form, categoryName: v })} buttonClassName="!h-9 !w-auto flex-1" options={categories.map((c) => ({ value: c, label: c }))} />
           <input className={cx(inputClass, "!h-9 !w-28 shrink-0")} inputMode="decimal" placeholder="৳ limit" value={form.monthlyLimit} onChange={(e) => setForm({ ...form, monthlyLimit: e.target.value })} required aria-label="Monthly limit" />
           <Button size="sm" variant="soft" icon="check" disabled={busy}>Set</Button>
         </form>
@@ -313,7 +309,7 @@ export function SharedGoalsCard({ h, wallets }: { h: Household; wallets: Wallet[
         <Modal title="Add to the shared goal" onClose={() => setGiving(null)}>
           <form onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/household/goals/${giving}/contribute`, { body: gift }), () => setGiving(null)); }} className="space-y-3">
             <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={gift.amount} onChange={(e) => setGift({ ...gift, amount: e.target.value })} required autoFocus /></Field>
-            <Field label="From wallet"><select className={inputClass} value={gift.walletId} onChange={(e) => setGift({ ...gift, walletId: e.target.value })}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}</select></Field>
+            <Field label="From wallet"><Picker variant="field" label="From wallet" value={gift.walletId} onChange={(v) => setGift({ ...gift, walletId: v })} options={walletOptions(wallets)} /></Field>
             <Button variant="primary" className="w-full" icon="check" disabled={busy}>Add</Button>
           </form>
         </Modal>

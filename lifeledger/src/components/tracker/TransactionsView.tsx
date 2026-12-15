@@ -15,6 +15,7 @@ import { RecurringCard } from "./RecurringCard";
 import { RuleCard } from "./RuleCard";
 import { BUCKETS, bucketLabel, type Category, type DuplicatePair, type Recurring, type Rule, type Summary, type Transaction, type TransactionList, type Wallet, type WalletList } from "./types";
 import { WalletModal } from "./WalletModal";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Props = {
   wallets: WalletList;
@@ -188,9 +189,9 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
               <input className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-secondary" placeholder='Search "Pathao"' value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} />
             </label>
             <FilterSelect icon="calendar" value={filters.range} onChange={(range) => setFilters({ ...filters, range })} options={Object.entries(ranges).map(([value, r]) => ({ value, label: r.label }))} />
-            <FilterSelect value={filters.categoryId} onChange={(categoryId) => setFilters({ ...filters, categoryId })} options={[{ value: "", label: "Category" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} />
+            <FilterSelect value={filters.categoryId} onChange={(categoryId) => setFilters({ ...filters, categoryId })} options={[{ value: "", label: "Category", icon: "sliders" }, ...categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))]} />
             <FilterSelect value={filters.bucket} onChange={(bucket) => setFilters({ ...filters, bucket })} options={[{ value: "", label: "Bucket" }, ...BUCKETS.map((b) => ({ value: b.value, label: b.label }))]} />
-            <FilterSelect value={filters.walletId} onChange={(walletId) => setFilters({ ...filters, walletId })} options={[{ value: "", label: "Wallet" }, ...wallets.wallets.map((w) => ({ value: w.id, label: w.name }))]} />
+            <FilterSelect value={filters.walletId} onChange={(walletId) => setFilters({ ...filters, walletId })} options={[{ value: "", label: "Wallet", icon: "sliders" }, ...walletOptions(wallets.wallets)]} />
           </div>
           {filters.range === "custom" && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -214,7 +215,7 @@ export function TransactionsView({ wallets, summary, transactions, categories, r
                     <span className="flex items-center gap-1 truncate text-xs text-secondary">
                       <span className="md:hidden">{t.dateLabel} · </span>
                       {t.category.name}
-                      {t.autoCategorized && <span className="flex items-center gap-1 text-blue">· <Icon name="sparkles" size={12} /> Auto-categorized</span>}
+                      {t.autoCategorized && <span className="flex items-center gap-1 text-blue">· <Icon name="zap" size={12} /> Auto-categorized</span>}
                       {!t.autoCategorized && t.recurring && <span> · Recurring</span>}
                       {t.onStatement && t.source !== "IMPORT" && (
                         // Confirmed by an imported bank/bKash statement. Phones show only the tick, so it isn't cut off.
@@ -278,15 +279,13 @@ function shiftDay(ymd: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-/** A pill-shaped <select> like the Figma filter dropdowns. */
-function FilterSelect({ value, onChange, options, icon }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; icon?: string }) {
+/** A filter drop-down like the Figma filter pills (the first option, e.g. "Category", means "all"). */
+function FilterSelect({ value, onChange, options, icon }: { value: string; onChange: (v: string) => void; options: { value: string; label: string; icon?: string }[]; icon?: string }) {
   return (
-    <label className="relative flex h-11 items-center gap-2 rounded-[14px] bg-white pl-3.5 pr-8 text-sm font-medium">
-      {icon && <Icon name={icon} size={16} />}
-      <select className={cx("appearance-none truncate bg-transparent outline-none", icon ? "w-[72px]" : "w-[60px]")} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3" />
-    </label>
+    <Picker
+      label={options[0]?.label ?? "Filter"} value={value} onChange={onChange}
+      options={icon ? options.map((o) => ({ ...o, icon })) : options}
+      buttonClassName="!h-11 !max-w-[170px] !rounded-[14px] !border-transparent text-sm"
+    />
   );
 }

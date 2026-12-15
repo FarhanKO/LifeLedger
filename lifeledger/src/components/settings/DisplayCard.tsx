@@ -4,12 +4,12 @@
 import { useState } from "react";
 import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
-import { inputClass } from "@/components/ui/Modal";
 import { Button, Card, Notice, cx } from "@/components/ui/primitives";
 import { ViewToggle } from "@/components/ui/Reveal";
 import { Switch } from "@/components/ui/Switch";
 import { useAction } from "@/components/ui/useAction";
 import type { Display, SettingsData } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 export function DisplayCard({ data }: { data: SettingsData }) {
   const [d, setD] = useState<Display>(data.display);
@@ -39,9 +39,7 @@ export function DisplayCard({ data }: { data: SettingsData }) {
           <Switch label="Reduce motion" checked={d.reduceMotion} onChange={(reduceMotion) => setD({ ...d, reduceMotion })} />
         </Row>
         <Row icon="dashboard" label="Start page" hint="The page that opens when you log in.">
-          <select aria-label="Start page" className={cx(inputClass, "!h-9 !w-44 !rounded-[10px] text-sm")} value={d.startPage} onChange={(e) => setD({ ...d, startPage: e.target.value as Display["startPage"] })}>
-            {data.startPages.map((p) => <option key={p.href} value={p.href}>{p.label}</option>)}
-          </select>
+          <Picker variant="field" label="Start page" value={d.startPage} onChange={(v) => setD({ ...d, startPage: v as Display["startPage"] })} buttonClassName="!h-9 !w-44 !rounded-[10px] text-sm" options={data.startPages.map((p) => ({ value: p.href, label: p.label }))} />
         </Row>
         <Row icon="list-checks" label="Amount of detail" hint="Simple shows headline numbers first. Changes right away, also in the top bar.">
           <ViewToggle />

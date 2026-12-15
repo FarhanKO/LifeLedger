@@ -44,7 +44,7 @@ const GROUPS: FeatureGroup[] = [
     features: [
       { name: "Verified counsellors", icon: "badge-check", text: "Book financial counsellors whose credentials an admin has checked. Filter by topic, language and fee." },
       { name: "Paid consultations", icon: "video", text: "Pay by bKash, Nagad or card through SSLCommerz and meet on Google Meet. A written action plan follows the call." },
-      { name: "AI money assistant", icon: "sparkles", text: "Ask about your own numbers in plain words. It explains and teaches; personal advice stays with counsellors." },
+      { name: "AI money assistant", icon: "ai", text: "Ask about your own numbers in plain words. It explains and teaches; personal advice stays with counsellors." },
       { name: "Community and emergency help", icon: "community", text: "Ask others, anonymously if you like, or find helplines and ready-made letters to your bank in a crisis." },
     ],
   },
@@ -215,7 +215,7 @@ function HelpPreview({ counsellor: c }: { counsellor: ShowcaseCounsellor | null 
         <p className="mt-2 w-fit max-w-[92%] rounded-[16px] rounded-bl-[6px] bg-card px-3.5 py-2.5 text-sm leading-6 text-primary">
           Your laptop EMI and internet bill are both due this week, so ৳5,700 is held back for them.
         </p>
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-secondary"><Icon name="sparkles" size={12} />Educational, not personal advice</p>
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-secondary"><Icon name="ai" size={13} />Educational, not personal advice</p>
       </Panel>
     </div>
   );

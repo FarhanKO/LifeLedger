@@ -9,6 +9,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, Notice, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type { Festival, FestivalTemplate, WalletOption } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 const SHARE_BG: Record<string, string> = { ink: "bg-ink", blue: "bg-blue", violet: "bg-violet", amber: "bg-amber", green: "bg-green" };
 type Share = { label: string; percent: number; color: string };
@@ -107,9 +108,7 @@ function MoneyModal({ festival: f, kind, wallets, onClose }: { festival: Festiva
         </p>
         <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
         <Field label={kind === "bonus" ? "Received in" : "From wallet"}>
-          <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-            {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-          </select>
+          <Picker variant="field" label={kind === "bonus" ? "Received in" : "From wallet"} value={walletId} onChange={setWalletId} options={walletOptions(wallets)} />
         </Field>
         {error && <p className="flex gap-2 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red"><Icon name="lock" size={16} className="mt-0.5 shrink-0" />{error}</p>}
         <Button variant="primary" icon="check" className="w-full">{kind === "bonus" ? "Add to the vault" : "Top up"}</Button>
@@ -177,9 +176,7 @@ function PlanFestival({ templates, onClose }: { templates: FestivalTemplate[]; o
     <Modal title="Plan a festival" onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
         <Field label="Cost template">
-          <select className={inputClass} value={template} onChange={(e) => { setTemplate(e.target.value); setName(e.target.value); }}>
-            {templates.map((t) => <option key={t.id}>{t.name}</option>)}
-          </select>
+          <Picker variant="field" label="Cost template" value={template} onChange={(v) => { setTemplate(v); setName(v); }} options={templates.map((t) => ({ value: t.name, label: t.name }))} />
         </Field>
         {chosen && <p className="text-xs text-secondary">{chosen.components.map((c) => `${c.label} ${c.percent}%`).join(" · ")}</p>}
         <Field label="Name"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>

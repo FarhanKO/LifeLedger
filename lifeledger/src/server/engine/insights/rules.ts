@@ -47,6 +47,7 @@ const NEWS_TOPICS: [topic: string, words: string[]][] = [
   ["remittance", ["remittance", "exchange rate", "dollar", "forex", "migrant", "expatriate", "wage earner"]],
   ["tax", ["tax", "nbr", "vat", "return deadline"]],
   ["prices", ["price", "inflation", "lpg", "fuel", "electricity", "gas", "rice", "onion", "tariff"]],
+  ["work", ["salary", "salaries", "wage", "freelanc", "job", "employ", "outsourcing", "pay scale", "sme", "small business", "entrepreneur"]],
   ["savings", ["savings", "sanchayapatra", "deposit", "fdr", "dps", "bond", "stock", "dse", "share market", "investment"]],
   ["banking", ["bank", "bkash", "nagad", "mfs", "mobile financial"]],
 ];
@@ -63,6 +64,45 @@ export function newsTopic(title: string, description: string | null): string {
 /** Why a topic matters to this user (only topics they have something in). */
 export type NewsInterests = Partial<Record<string, string>>;
 
+/** What the user's own records say, gathered by the insights service for newsInterests. */
+export type NewsFacts = {
+  incomeType: "SALARY" | "FREELANCE" | "BUSINESS" | "STUDENT" | null; // from the life-stage assessment
+  loanName: string | null; // a loan they are repaying
+  receivesRemittance: boolean;
+  taxRoomLeft: boolean; // can still invest for a tax rebate this year
+  goalName: string | null; // their most important unfinished savings goal
+  mobileWallets: string[]; // e.g. ["bKash", "Nagad"]
+  hasBank: boolean;
+  overspending: boolean; // spent more than they earned so far this month
+};
+
+const WORK_REASON: Record<string, string> = {
+  SALARY: "You earn a salary",
+  FREELANCE: "You earn as a freelancer",
+  BUSINESS: "You run a business",
+  STUDENT: "You are starting to earn",
+};
+
+/**
+ * Which news topics matter to this user, and the reason shown on the article (the blue chip).
+ * Built only from their own records: income type, loans, remittances, tax room, savings goals, wallets and
+ * this month's cash flow. Price news matters to everyone (bills), so it always has a reason.
+ */
+export function newsInterests(f: NewsFacts): NewsInterests {
+  const interests: NewsInterests = {
+    prices: f.overspending ? "You spent more than you earned this month" : "Affects your monthly bills",
+  };
+  if (f.loanName) interests.loans = `You are repaying ${f.loanName}`;
+  if (f.receivesRemittance) interests.remittance = "You receive remittances";
+  else if (f.incomeType === "FREELANCE") interests.remittance = "Your income is paid in dollars"; // the dollar rate changes it
+  if (f.taxRoomLeft) interests.tax = "You still have tax rebate room";
+  if (f.incomeType) interests.work = WORK_REASON[f.incomeType];
+  if (f.goalName) interests.savings = `You are saving for ${f.goalName}`;
+  if (f.mobileWallets.length > 0) interests.banking = `You use ${f.mobileWallets.join(" and ")}`;
+  else if (f.hasBank) interests.banking = "You keep money in a bank";
+  return interests;
+}
+
 /**
  * Personalised order: articles on the user's own topics first (score 2), other money topics next (1),
  * general business last (0); newest first within the same score. Each item says why it was picked.
@@ -73,6 +113,26 @@ export function rankNews<T extends { topic: string; publishedAt: Date }>(article
     .sort((a, b) => score(b) - score(a) || b.publishedAt.getTime() - a.publishedAt.getTime())
     .slice(0, limit)
     .map((a) => ({ ...a, why: interests[a.topic] ?? null }));
+}
+
+/** Articles older than this many days (counted back from the newest saved article) are no longer shown. */
+export const NEWS_FRESH_DAYS = 3;
+
+/** Only recent articles, so the same headlines don't sit on the dashboard for weeks. */
+export function freshNews<T extends { publishedAt: Date }>(articles: T[], days = NEWS_FRESH_DAYS): T[] {
+  if (articles.length === 0) return [];
+  const newest = Math.max(...articles.map((a) => a.publishedAt.getTime()));
+  const cutoff = newest - days * 24 * 60 * 60 * 1000;
+  return articles.filter((a) => a.publishedAt.getTime() >= cutoff);
+}
+
+/** The saved news gets its daily update once the last fetch is this many hours old. */
+export const NEWS_MAX_AGE_HOURS = 24;
+
+/** True when the news should be fetched again: never fetched, or fetched NEWS_MAX_AGE_HOURS or more ago. */
+export function newsIsStale(lastFetchedAt: Date | null, nowAt: Date, hours = NEWS_MAX_AGE_HOURS): boolean {
+  if (!lastFetchedAt) return true;
+  return nowAt.getTime() - lastFetchedAt.getTime() >= hours * 60 * 60 * 1000;
 }
 
 /** How long the "Refresh" button waits after a fetch (NewsData.io's free plan has a daily credit limit). */

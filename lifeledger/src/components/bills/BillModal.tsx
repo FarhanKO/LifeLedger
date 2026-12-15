@@ -6,6 +6,7 @@ import type { Category, Wallet } from "@/components/tracker/types";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/primitives";
 import type { Bill } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Props = { billId?: string; wallets: Wallet[]; categories: Category[]; onClose: () => void; onSaved: (message: string) => void };
 
@@ -77,24 +78,16 @@ export function BillModal({ billId, wallets, categories, onClose, onSaved }: Pro
         <div className="grid grid-cols-3 gap-3">
           <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={form.amount} onChange={set("amount")} required /></Field>
           <Field label="Repeats">
-            <select className={inputClass} value={form.frequency} onChange={set("frequency")}>
-              <option value="MONTHLY">Monthly</option>
-              <option value="QUARTERLY">Quarterly</option>
-              <option value="YEARLY">Yearly</option>
-            </select>
+            <Picker variant="field" label="Repeats" value={form.frequency} onChange={(v) => setForm({ ...form, frequency: v })} options={[{ value: "MONTHLY", label: "Monthly" }, { value: "QUARTERLY", label: "Quarterly" }, { value: "YEARLY", label: "Yearly" }]} />
           </Field>
           <Field label="Due day"><input className={inputClass} type="number" min={1} max={31} value={form.dueDay} onChange={set("dueDay")} required /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Pay from">
-            <select className={inputClass} value={form.walletId} onChange={set("walletId")}>
-              {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            <Picker variant="field" label="Pay from" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={walletOptions(wallets)} />
           </Field>
           <Field label="Category">
-            <select className={inputClass} value={form.categoryId} onChange={set("categoryId")}>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <Picker variant="field" label="Category" value={form.categoryId} onChange={(v) => setForm({ ...form, categoryId: v })} options={categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))} />
           </Field>
         </div>
         <Field label="Note"><input className={inputClass} value={form.note} onChange={set("note")} placeholder="e.g. Quarterly premium" /></Field>

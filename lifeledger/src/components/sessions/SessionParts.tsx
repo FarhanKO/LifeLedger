@@ -7,6 +7,7 @@ import { api } from "@/components/api";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
 import type { Detail, Grant } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 /** Runs an API call, refreshes the server data and keeps the error to show. */
 function useAction() {
@@ -133,9 +134,7 @@ export function ShareCard({ bookingId, counsellor, grant, canShare }: { bookingI
         </div>
         <label className="mt-3 flex items-center justify-between text-[13px]">
           For
-          <select className="rounded-[10px] border border-line bg-white px-2 py-1 text-[13px]" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            {[3, 7, 14, 30].map((d) => <option key={d} value={d}>{d} days</option>)}
-          </select>
+          <Picker label="Share for" value={days} onChange={(v) => setDays(Number(v))} options={[3, 7, 14, 30].map((d) => ({ value: String(d), label: `${d} days` }))} />
         </label>
         <ErrorLine text={error} />
         <Button variant="primary" size="sm" icon="eye" className="mt-3 w-full" disabled={busy || picked.length === 0} onClick={() => run(() => api(`/api/bookings/${bookingId}/share`, { body: { sections: picked, days } }))}>Share read-only access</Button>

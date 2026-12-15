@@ -27,7 +27,7 @@ export function RuleCard({ rule, allRules, onChanged }: { rule: Rule; allRules: 
   return (
     <Card hero>
       <p className="flex items-center gap-3 text-[15px] font-semibold">
-        <span className="grid size-8 place-items-center rounded-[10px] bg-white text-blue"><Icon name="sparkles" size={16} /></span>
+        <span className="grid size-8 place-items-center rounded-[10px] bg-white text-blue"><Icon name="zap" size={16} /></span>
         New rule learned
       </p>
       <p className="mt-3 text-[13px] leading-5 text-nav">

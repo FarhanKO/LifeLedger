@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { DebtsStep, GoalsStep, HouseholdStep, HousingStep, IncomeStep, ObligationsStep, SavingsStep } from "./StepForms";
 import { SECTIONS, STEP_NAMES, type Answers, type Assessment, type Comparison, type Preview, type Version } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 /** Older versions were saved before "sources" and "land" existed. */
 function normalise(a: Answers): Answers {
@@ -135,7 +136,7 @@ export function Wizard({ initial, versions: initialVersions, walletTotal }: { in
 
       {!a || !answers ? (
         <Card className="mt-6 grid place-items-center gap-3 py-16 text-center">
-          <span className="grid size-14 place-items-center rounded-[16px] bg-white"><Icon name="sparkles" size={26} /></span>
+          <span className="grid size-14 place-items-center rounded-[16px] bg-white"><Icon name="milestone" size={26} /></span>
           <h1 className="text-2xl font-bold">Let&apos;s understand your life first</h1>
           <p className="max-w-md text-sm text-secondary">Seven short steps about your income, family, home, bills, savings, debts and goals. We detect your life stage and build your plan from it.</p>
           <Button variant="primary" icon="arrow-right" onClick={start} disabled={busy}>Start the assessment</Button>
@@ -248,9 +249,9 @@ function CompareModal({ versions, current, onClose }: { versions: Version[]; cur
   return (
     <Modal title="Compare snapshots" onClose={onClose} wide>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <select className="h-10 rounded-[12px] border border-line px-3" value={from} onChange={(e) => setFrom(Number(e.target.value))}>{versions.map((v) => <option key={v.version} value={v.version}>{label(v)}</option>)}</select>
+        <Picker variant="field" label="Earlier snapshot" value={from} onChange={(v) => setFrom(Number(v))} className="!w-auto flex-1" options={versions.map((v) => ({ value: String(v.version), label: label(v) }))} />
         <Icon name="arrow-right" size={16} />
-        <select className="h-10 rounded-[12px] border border-line px-3" value={to} onChange={(e) => setTo(Number(e.target.value))}>{versions.map((v) => <option key={v.version} value={v.version}>{label(v)}</option>)}</select>
+        <Picker variant="field" label="Later snapshot" value={to} onChange={(v) => setTo(Number(v))} className="!w-auto flex-1" options={versions.map((v) => ({ value: String(v.version), label: label(v) }))} />
       </div>
       {error && <p className="mt-4 rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
       {result && (

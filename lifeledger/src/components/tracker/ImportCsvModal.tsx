@@ -7,6 +7,7 @@ import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip, type Tone } from "@/components/ui/primitives";
 import type { DuplicatePair, Wallet } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Status = "NEW" | "DUPLICATE" | "MATCH" | "TRANSFER";
 type Line = {
@@ -181,16 +182,12 @@ export function ImportCsvModal({ wallets, onClose, onImported, onReview }: {
           <div className="grid gap-3 sm:grid-cols-3">
             {COLUMNS.map((c) => (
               <Field key={c.key} label={c.label}>
-                <select className={inputClass} value={mapping[c.key]} onChange={(e) => { setMapping({ ...mapping, [c.key]: e.target.value }); setResult(null); }}>
-                  <option value="">— {c.key === "ref" || c.key === "type" ? "none" : "pick"} —</option>
-                  {headers.map((h) => <option key={h}>{h}</option>)}
-                </select>
+                <Picker variant="field" label={c.label} value={mapping[c.key]} onChange={(v) => { setMapping({ ...mapping, [c.key]: v }); setResult(null); }}
+                  options={[{ value: "", label: c.key === "ref" || c.key === "type" ? "None" : "Pick a column" }, ...headers.map((h) => ({ value: h, label: h }))]} />
               </Field>
             ))}
             <Field label="Into wallet">
-              <select className={inputClass} value={walletId} onChange={(e) => { setWalletId(e.target.value); setResult(null); }}>
-                {wallets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
+              <Picker variant="field" label="Into wallet" value={walletId} onChange={(v) => { setWalletId(v); setResult(null); }} options={walletOptions(wallets)} />
             </Field>
           </div>
         )}

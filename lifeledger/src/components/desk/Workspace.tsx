@@ -8,6 +8,7 @@ import type { Detail, Shared } from "@/components/sessions/types";
 import { Icon } from "@/components/ui/Icon";
 import { Field, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, Progress, cx, type Tone } from "@/components/ui/primitives";
+import { Picker } from "@/components/ui/Picker";
 
 function useAction() {
   const router = useRouter();
@@ -98,13 +99,10 @@ export function SessionActions({ d, openSlots, feeTaka }: { d: Detail; openSlots
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => api(`/api/bookings/${d.id}/follow-up`, { body: { slotId, minutes, fee, note: note || undefined } }), "Follow-up proposed — the user pays to confirm it."); }}>
           <h2 className="text-lg font-semibold">Propose a follow-up</h2>
           <Field label="One of your open slots">
-            <select className={inputClass} value={slotId} onChange={(e) => setSlotId(e.target.value)}>
-              {openSlots.length === 0 && <option value="">No open slots — add availability on your desk</option>}
-              {openSlots.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </select>
+            <Picker variant="field" label="One of your open slots" value={slotId} onChange={setSlotId} options={[...(openSlots.length === 0 ? [{ value: "", label: "No open slots — add availability on your desk" }] : []), ...openSlots.map((s) => ({ value: s.id, label: s.label }))]} />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Minutes"><select className={inputClass} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{[30, 45, 60].map((m) => <option key={m}>{m}</option>)}</select></Field>
+            <Field label="Minutes"><Picker variant="field" label="Minutes" value={minutes} onChange={(v) => setMinutes(Number(v))} options={[30, 45, 60].map((m) => ({ value: String(m), label: `${m} minutes` }))} /></Field>
             <Field label="Fee (৳)"><input className={inputClass} inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
           </div>
           <Field label="Note to the user"><input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Check progress on the emergency fund" /></Field>

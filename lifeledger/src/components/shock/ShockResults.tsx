@@ -35,7 +35,7 @@ export function ShockResults({ results: r, scenarioId, recoveryActive }: { resul
     <div className="space-y-4">
       <Card hero>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-lg font-semibold"><Icon name="sparkles" size={18} />What this means</h2>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Icon name="lightbulb" size={18} />What this means</h2>
           <Chip tone="violet" dot>{r.summary.label}</Chip>
         </div>
         <p className="mt-2 text-sm leading-6 text-nav">{r.summary.text}</p>

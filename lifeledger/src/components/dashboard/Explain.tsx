@@ -52,8 +52,8 @@ export function ExplainButton({ subject, itemKey, onOpen, className }: { subject
 
   return (
     <>
-      <button onClick={show} className={cx("inline-flex items-center gap-1 text-xs font-semibold text-violet hover:underline", className)}>
-        <Icon name="sparkles" size={13} />Explain this
+      <button onClick={show} className={cx("inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-violet hover:underline", className)}>
+        <Icon name="ai" size={14} />Explain this
       </button>
       {open && (
         <Modal title="Explain this" onClose={() => { setOpen(false); setData(null); }} wide>

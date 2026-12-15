@@ -11,6 +11,7 @@ import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { RealEvent } from "./RecoveryCard";
 import { ShockResults } from "./ShockResults";
 import type { Compared, Current, Results, ScenarioSummary, Shock } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 const KINDS: { type: Shock["type"]; title: string; icon: string; blank: Shock }[] = [
   { type: "JOB_LOSS", title: "Job loss · income stops", icon: "briefcase", blank: { type: "JOB_LOSS", startMonth: 1, months: 3, severance: 0 } },
@@ -126,9 +127,7 @@ function ShockCard({ shock: s, monthLabels, onChange, onRemove }: { shock: Shock
   const k = kindOf(s.type);
   const month = (key: "startMonth" | "month", label: string) => (
     <Row label={label}>
-      <select className={`${inputClass} !h-8 !w-40 !px-2 text-xs`} value={(s as Record<string, number | string>)[key]} onChange={(e) => onChange({ [key]: Number(e.target.value) } as Partial<Shock>)}>
-        {monthLabels.map((m, i) => <option key={m} value={i + 1}>Month {i + 1} · {m}</option>)}
-      </select>
+      <Picker variant="field" label={label} value={(s as Record<string, number | string>)[key]} onChange={(v) => onChange({ [key]: Number(v) } as Partial<Shock>)} buttonClassName="!h-8 !w-40 !px-2 text-xs" options={monthLabels.map((m, i) => ({ value: String(i + 1), label: `Month ${i + 1} · ${m}` }))} />
     </Row>
   );
   const num = (key: string, label: string, suffix = "") => (

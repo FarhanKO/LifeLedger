@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { BOARDS, type PostSummary } from "./types";
+import { Picker } from "@/components/ui/Picker";
 
 export function Forum({ initial, initialBoard, canPost }: { initial: PostSummary[]; initialBoard: string; canPost: boolean }) {
   const [posts, setPosts] = useState(initial);
@@ -101,7 +102,7 @@ function AskModal({ defaultBoard, onClose }: { defaultBoard: string; onClose: ()
     <Modal title="Ask the community" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Board">
-          <select className={inputClass} value={board} onChange={(e) => setBoard(e.target.value)}>{BOARDS.map((b) => <option key={b}>{b}</option>)}</select>
+          <Picker variant="field" label="Board" value={board} onChange={setBoard} options={BOARDS.map((b) => ({ value: b, label: b }))} />
         </Field>
         <Field label="Your question"><input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} required placeholder="How do I budget when Upwork pays irregularly?" /></Field>
         <Field label="Details"><textarea className={cx(inputClass, "h-28 py-2.5")} value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} required /></Field>

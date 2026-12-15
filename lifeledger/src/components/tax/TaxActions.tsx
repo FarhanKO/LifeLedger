@@ -8,6 +8,7 @@ import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip, Notice, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
 import type * as taxService from "@/server/modules/tax/service";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Planner = Awaited<ReturnType<typeof taxService.planner>>;
 type Grow = Awaited<ReturnType<typeof taxService.grow>>;
@@ -36,10 +37,10 @@ export function ProfileButton({ p }: { p: Planner }) {
               <Field label="Other income (৳)"><input className={inputClass} inputMode="decimal" value={form.otherIncome} onChange={set("otherIncome")} /></Field>
             </div>
             <Field label="Taxpayer category">
-              <select className={inputClass} value={form.category} onChange={set("category")}>{p.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
+              <Picker variant="field" label="Taxpayer category" value={form.category} onChange={(v) => setForm({ ...form, category: v })} options={p.categories.map((c) => ({ value: c.key, label: c.label }))} />
             </Field>
             <Field label="Where you live" hint="Sets the minimum tax.">
-              <select className={inputClass} value={form.location} onChange={set("location")}>{p.locations.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
+              <Picker variant="field" label="Where you live" value={form.location} onChange={(v) => setForm({ ...form, location: v })} options={p.locations.map((c) => ({ value: c.key, label: c.label }))} />
             </Field>
             <Notice>{error}</Notice>
             <Button variant="primary" className="w-full" icon="check" disabled={busy}>Save and recalculate</Button>
@@ -68,20 +69,15 @@ export function InvestmentButton({ p, goals, wallets, preset }: { p: Planner; go
         <Modal title="Mark an investment as made" onClose={() => setOpen(false)}>
           <form onSubmit={save} className="space-y-3">
             <Field label="Investment">
-              <select className={inputClass} value={form.optionKey} onChange={set("optionKey")}>
-                {p.options.map((o) => <option key={o.key} value={o.key}>{o.name}{o.rebateEligible ? " · rebate-eligible" : ""}</option>)}
-              </select>
+              <Picker variant="field" label="Investment" value={form.optionKey} onChange={(v) => setForm({ ...form, optionKey: v })} options={p.options.map((o) => ({ value: o.key, label: `${o.name}${o.rebateEligible ? " · rebate-eligible" : ""}` }))} />
             </Field>
             <Field label="Amount (৳)"><input className={inputClass} inputMode="decimal" value={form.amount} onChange={set("amount")} required autoFocus /></Field>
             <Field label="Count it towards a goal? (optional)" hint="The money then leaves a wallet as a goal contribution.">
-              <select className={inputClass} value={form.goalId} onChange={set("goalId")}>
-                <option value="">No</option>
-                {goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
+              <Picker variant="field" label="Count it towards a goal? (optional)" value={form.goalId} onChange={(v) => setForm({ ...form, goalId: v })} options={[{ value: "", label: "No" }, ...goals.map((g) => ({ value: g.id, label: g.name }))]} />
             </Field>
             {form.goalId && (
               <Field label="From wallet">
-                <select className={inputClass} value={form.walletId} onChange={set("walletId")}>{wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}</select>
+                <Picker variant="field" label="From wallet" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={walletOptions(wallets)} />
               </Field>
             )}
             <Field label="Note"><input className={inputClass} value={form.note} onChange={set("note")} placeholder="Monthly DPS" /></Field>

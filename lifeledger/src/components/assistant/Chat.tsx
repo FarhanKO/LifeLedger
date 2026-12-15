@@ -3,16 +3,22 @@
 // then asks Gemini (or the offline twin) over a read-only, masked snapshot. Every answer is labelled Educational.
 // Motion: new bubbles rise in, a typing indicator shows while the answer is prepared, and a new answer appears word by
 // word (tap it to show it all). Questions can also be spoken in Bangla or English (useVoiceInput).
+// Quick entry: every message is first read as a possible entry ("rickshaw 50", "Arif ke 2000 dhar dilam") by
+// POST /api/assistant/command. If it is one, the chat shows cards to confirm (EntryCards) instead of an answer.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/components/api";
+import { AiMark } from "@/components/ui/AiMark";
 import { Icon } from "@/components/ui/Icon";
 import { Button, Chip, Notice, cx } from "@/components/ui/primitives";
 import type * as assistant from "@/server/ai/assistant";
+import { EntryCards, type EntryResult } from "./EntryCards";
 import { VOICE_LANGS, useVoiceInput, useVoiceLang } from "./useVoiceInput";
 
-type Message = Awaited<ReturnType<typeof assistant.thread>>["messages"][number];
+// Entry cards live only in this visit; questions and answers are saved in the conversation.
+type Message = Awaited<ReturnType<typeof assistant.thread>>["messages"][number] & { entry?: EntryResult };
+const ENTRY_STARTERS = ["rickshaw 50, lunch 120", "Arif ke 2000 dhar dilam"];
 type Ask = Awaited<ReturnType<typeof assistant.ask>>;
 
 export function Chat({ threadId, initial, starters, left, mode }: { threadId: string | null; initial: Message[]; starters: string[]; left: number; mode: string }) {
@@ -57,6 +63,12 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
     setTypingId(null);
     setMessages((m) => [...m, { id: `local-${m.length}`, role: "user", text: q, guard: null, handoff: null, provider: null }]);
     try {
+      // An entry to add? Then show it to confirm, and don't spend one of today's questions.
+      const { result } = await api<{ result: EntryResult | null }>("/api/assistant/command", { body: { text: q } });
+      if (result) {
+        setMessages((m) => [...m, { id: `entry-${m.length}`, role: "assistant", text: "", guard: null, handoff: null, provider: null, entry: result }]);
+        return;
+      }
       const r = await api<Ask>("/api/assistant", { body: { question: q, threadId: id ?? undefined } });
       setMessages((m) => [...m, r.answer]);
       setTypingId(r.answer.id);
@@ -80,20 +92,23 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
       <div className="flex-1 space-y-4">
         {messages.length === 0 && (
           <div className="grid place-items-center gap-4 py-10 text-center">
-            <span className="grid size-14 animate-pop-in place-items-center rounded-[16px] bg-active"><Icon name="sparkles" size={26} /></span>
+            <span className="grid size-14 animate-pop-in place-items-center rounded-[16px] bg-active"><AiMark size={28} accent /></span>
             <div className="animate-rise-in [animation-delay:60ms]">
-              <p className="text-lg font-semibold">Ask anything about your money</p>
-              <p className="mt-1 max-w-md text-sm text-secondary">I read your LifeLedger numbers (never your names, phone or account numbers) and explain them. I don&apos;t change anything or pick investments for you. Type, or tap the mic and speak in Bangla or English.</p>
+              <p className="text-lg font-semibold">Ask anything, or add what you spent</p>
+              <p className="mt-1 max-w-md text-sm text-secondary">I explain your LifeLedger numbers (never your names, phone or account numbers) and don&apos;t pick investments for you. Tell me an expense, income, IOU, goal or bill and I&apos;ll add it once you confirm. Type, or tap the mic and speak in Bangla or English.</p>
             </div>
             <div className="flex max-w-2xl flex-wrap justify-center gap-2">
-              {starters.map((s, i) => (
+              {[...starters, ...ENTRY_STARTERS].map((s, i) => (
                 <button
                   key={s}
                   onClick={() => ask(s)}
                   style={{ animationDelay: `${120 + i * 50}ms` }}
-                  className="animate-rise-in rounded-full border border-line bg-white px-3.5 py-2 text-[13px] transition-[background-color,translate,scale] duration-150 hover:-translate-y-0.5 hover:bg-card active:scale-95"
+                  className={cx(
+                    "animate-rise-in rounded-full border px-3.5 py-2 text-[13px] transition-[background-color,translate,scale] duration-150 hover:-translate-y-0.5 active:scale-95",
+                    ENTRY_STARTERS.includes(s) ? "border-active bg-active hover:bg-[#cfdcf7]" : "border-line bg-white hover:bg-card",
+                  )}
                 >
-                  {s}
+                  {ENTRY_STARTERS.includes(s) && <Icon name="plus" size={13} className="mr-1 inline -translate-y-px" />}{s}
                 </button>
               ))}
             </div>
@@ -105,6 +120,14 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
             return (
               <div key={m.id} className={cx("ml-auto max-w-[85%] origin-bottom-right rounded-[20px] rounded-br-md bg-ink px-4 py-3 text-[15px] text-white sm:max-w-[70%]", fresh && "animate-pop-in")}>
                 {m.text}
+              </div>
+            );
+          }
+          if (m.entry) {
+            return (
+              <div key={m.id} className="flex max-w-[96%] items-start gap-2.5 sm:max-w-[80%]">
+                <Avatar />
+                <EntryCards result={m.entry} onTry={(t) => { setQuestion(t); input.current?.focus(); }} />
               </div>
             );
           }
@@ -173,7 +196,7 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
           <input
             ref={input}
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
-            placeholder={remaining === 0 ? "Today's questions are used up" : voice.listening ? `Listening… speak in ${langName}` : "Ask about spending, bills, debts, goals or tax…"}
+            placeholder={remaining === 0 ? "Today's questions are used up" : voice.listening ? `Listening… speak in ${langName}` : "Ask a question, or add: “lunch 120 bKash”…"}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={500}
@@ -209,7 +232,7 @@ export function Chat({ threadId, initial, starters, left, mode }: { threadId: st
 
 /** The assistant's small round avatar next to its answers. */
 function Avatar() {
-  return <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-active text-primary"><Icon name="sparkles" size={15} /></span>;
+  return <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-active text-primary"><AiMark size={16} accent /></span>;
 }
 
 /** "Typing…" bubble: three bouncing dots and a short status line that moves on while the answer is prepared. */

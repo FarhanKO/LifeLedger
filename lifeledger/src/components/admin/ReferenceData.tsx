@@ -11,6 +11,7 @@ import { useAction } from "@/components/ui/useAction";
 import type * as householdService from "@/server/modules/household/service";
 import type * as lifeService from "@/server/modules/lifeevents/service";
 import type * as taxService from "@/server/modules/tax/service";
+import { Picker } from "@/components/ui/Picker";
 
 type TaxData = Awaited<ReturnType<typeof taxService.adminData>>;
 type Year = TaxData["years"][number];
@@ -204,7 +205,8 @@ export function FeesCard({ fees }: { fees: Fee[] }) {
       </div>
       <form onSubmit={add} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
         <input className={small} value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value })} aria-label="Provider" required />
-        <select className={small} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} aria-label="Way"><option value="AGENT">Agent</option><option value="ATM">ATM</option><option value="BANK_TRANSFER">To bank</option></select>
+        <Picker variant="field" label="Way" value={f.method} onChange={(v) => setF({ ...f, method: v })} buttonClassName="!h-9 text-[13px]"
+          options={[{ value: "AGENT", label: "Agent" }, { value: "ATM", label: "ATM" }, { value: "BANK_TRANSFER", label: "To bank" }]} />
         <input className={small} placeholder="Up to ৳ (blank = any)" value={f.upTo} onChange={(e) => setF({ ...f, upTo: e.target.value })} aria-label="Up to" />
         <input className={small} placeholder="Rate %" value={f.ratePct} onChange={(e) => setF({ ...f, ratePct: e.target.value })} aria-label="Rate" required />
         <input className={small} placeholder="Fixed ৳" value={f.fixed} onChange={(e) => setF({ ...f, fixed: e.target.value })} aria-label="Fixed fee" />

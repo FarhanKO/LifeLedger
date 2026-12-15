@@ -4,6 +4,8 @@
 // - ViewToggle is the switch in the top bar.
 // - Reveal hides a breakdown behind a "Show details" button (open by default in Detailed mode).
 // - ShowMore lists the first few items and hides the rest behind "Show N more".
+// - The `simple:` Tailwind variant (globals.css) styles anything for Simple mode only, e.g. `simple:hidden` on an
+//   explanation sentence. It reads the data-view attribute set here, so it works in server and client components.
 // Nothing is removed from the page in Simple mode: every figure is still one click away.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
@@ -20,7 +22,12 @@ export function ViewModeProvider({ initial, children }: { initial: ViewMode; chi
     setModeState(m);
     document.cookie = `${VIEW_COOKIE}=${m}; path=/; max-age=31536000; samesite=lax`; // remembered for a year
   }
-  return <ViewContext.Provider value={{ mode, setMode }}>{children}</ViewContext.Provider>;
+  return (
+    <ViewContext.Provider value={{ mode, setMode }}>
+      {/* display: contents — this div adds no box, it only carries the mode for the `simple:` variant */}
+      <div data-view={mode} className="contents">{children}</div>
+    </ViewContext.Provider>
+  );
 }
 
 export const useViewMode = () => useContext(ViewContext);

@@ -14,7 +14,7 @@ import * as goals from "@/server/modules/goals/service";
 import * as tracker from "@/server/modules/tracker/service";
 
 const PRIORITY: Record<number, { label: string; tone: Tone }> = { 1: { label: "High", tone: "red" }, 2: { label: "Medium", tone: "amber" }, 3: { label: "Low", tone: "neutral" } };
-const STEP_ICON: Record<string, string> = { STARTER_EF: "shield", HIGH_DEBT: "hand-coins", FULL_EF: "shield-check", GOAL: "target", FREE: "sparkles" };
+const STEP_ICON: Record<string, string> = { STARTER_EF: "shield", HIGH_DEBT: "hand-coins", FULL_EF: "shield-check", GOAL: "target", FREE: "trending-up" };
 
 export default async function GoalsPage() {
   const user = await pageUser();

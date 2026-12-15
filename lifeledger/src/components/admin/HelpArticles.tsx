@@ -7,6 +7,7 @@ import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Card, Chip, cx } from "@/components/ui/primitives";
 import { useAction } from "@/components/ui/useAction";
+import { Picker } from "@/components/ui/Picker";
 
 export type AdminArticle = {
   id: string; slug: string; topic: string; title: string; summary: string; body: string; keywords: string[];
@@ -99,7 +100,7 @@ function ArticleForm({ article, topics, onClose }: { article: AdminArticle | nul
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Address" hint="/help/<this>"><input className={inputClass} value={form.slug} onChange={set("slug")} required pattern="[a-z0-9]+(-[a-z0-9]+)*" /></Field>
-          <Field label="Topic"><select className={inputClass} value={form.topic} onChange={set("topic")}>{topics.map((t) => <option key={t}>{t}</option>)}</select></Field>
+          <Field label="Topic"><Picker variant="field" label="Topic" value={form.topic} onChange={(v) => setForm({ ...form, topic: v })} options={topics.map((t) => ({ value: t, label: t }))} /></Field>
         </div>
         <Field label="Summary" hint="One sentence shown in lists and search results"><input className={inputClass} value={form.summary} onChange={set("summary")} required minLength={10} maxLength={200} /></Field>
         <Field label="Article" hint="Blank line between paragraphs · “## ” starts a heading · “- ” starts a bullet point">
@@ -108,7 +109,7 @@ function ArticleForm({ article, topics, onClose }: { article: AdminArticle | nul
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Search keywords" hint="Comma-separated"><input className={inputClass} value={form.keywords} onChange={set("keywords")} /></Field>
           <Field label="Who sees it">
-            <select className={inputClass} value={form.audience} onChange={set("audience")}>{Object.entries(AUDIENCE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <Picker variant="field" label="Who sees it" value={form.audience} onChange={(v) => setForm({ ...form, audience: v as typeof form.audience })} options={Object.entries(AUDIENCE).map(([k, v]) => ({ value: k, label: v }))} />
           </Field>
           <Field label="Order in topic"><input className={inputClass} inputMode="numeric" value={form.sortOrder} onChange={set("sortOrder")} /></Field>
         </div>

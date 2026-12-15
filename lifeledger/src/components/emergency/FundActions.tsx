@@ -7,13 +7,14 @@ import { useEffect, useState } from "react";
 import { api } from "@/components/api";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button, Chip } from "@/components/ui/primitives";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Wallet = { id: string; name: string; balanceText: string };
 type Kind = "add" | "explain" | "auto" | "opening";
 
 const LABEL: Record<Kind, { text: string; icon: string; variant: "primary" | "soft" | "secondary" }> = {
   add: { text: "Add to fund", icon: "plus", variant: "primary" },
-  explain: { text: "Explain this", icon: "sparkles", variant: "soft" },
+  explain: { text: "Explain this", icon: "ai", variant: "soft" },
   auto: { text: "Set up auto-transfer", icon: "refresh", variant: "secondary" },
   opening: { text: "Already saved before tracking?", icon: "pencil", variant: "secondary" },
 };
@@ -96,9 +97,7 @@ function MoneyModal({ kind, wallets, suggested, opening, onClose }: { kind: Excl
           </Field>
           {kind !== "opening" && (
             <Field label="From wallet">
-              <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-                {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-              </select>
+              <Picker variant="field" label="From wallet" value={walletId} onChange={setWalletId} options={walletOptions(wallets)} />
             </Field>
           )}
           {kind === "auto" && (

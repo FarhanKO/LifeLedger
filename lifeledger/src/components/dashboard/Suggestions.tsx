@@ -39,8 +39,9 @@ export function Suggestions({ items }: { items: Suggestion[] }) {
               <span className="text-xs text-secondary">Impact {s.impactText}</span>
             </div>
             <p className="mt-3 text-[15px] font-semibold leading-snug">{s.title}</p>
-            <p className="mt-1.5 flex-1 text-[13px] leading-5 text-nav">{s.detail}</p>
-            <div className="mt-4 flex items-center gap-2">
+            <p className="mt-1.5 text-[13px] leading-5 text-nav simple:hidden">{s.detail}</p>
+            {/* mt-auto keeps the buttons on one line across the row of cards */}
+            <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
               <Button size="sm" variant="primary" icon="thumbs-up" onClick={() => respond(s, "ACCEPTED")}>{s.linkLabel ?? "Do it"}</Button>
               <button onClick={() => respond(s, "DISMISSED")} className="grid size-9 place-items-center rounded-[12px] border border-line hover:bg-card" aria-label="Not for me" title="Not for me (hidden for 30 days)">
                 <Icon name="thumbs-down" size={16} />

@@ -10,6 +10,7 @@ import { Button, Chip, Empty, Notice, Progress, cx, type Tone } from "@/componen
 import { useAction } from "@/components/ui/useAction";
 import type * as debtService from "@/server/modules/debt/service";
 import type { WalletOption } from "./DebtCards";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 type Ledger = Awaited<ReturnType<typeof debtService.ledger>>;
 type Loan = Ledger["loans"][number];
@@ -126,7 +127,7 @@ function AddContactButton() {
             <Field label="Name"><input className={inputClass} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required autoFocus /></Field>
             <Field label="Phone (for WhatsApp / SMS reminders)"><input className={inputClass} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="01711-000000" /></Field>
             <Field label="Relation">
-              <select className={inputClass} value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })}>{RELATIONS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              <Picker variant="field" label="Relation" value={form.relation} onChange={(v) => setForm({ ...form, relation: v })} options={RELATIONS.map(([k, v]) => ({ value: k, label: v }))} />
             </Field>
             <Notice>{error}</Notice>
             <Button variant="primary" className="w-full" icon="check" disabled={busy}>Add</Button>
@@ -178,7 +179,7 @@ function LoanButton({ contacts, wallets, today }: { contacts: Contact[]; wallets
                 ))}
               </div>
               <Field label="Person">
-                <select className={inputClass} value={form.contactId} onChange={set("contactId")}>{contacts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                <Picker variant="field" label="Person" value={form.contactId} onChange={(v) => setForm({ ...form, contactId: v })} options={contacts.map((c) => ({ value: c.id, label: c.name }))} />
               </Field>
               {shownCheck && (
                 <div className="rounded-[14px] bg-card p-3 text-xs leading-5">
@@ -191,10 +192,7 @@ function LoanButton({ contacts, wallets, today }: { contacts: Contact[]; wallets
                 <Field label="To be returned by"><input className={inputClass} type="date" min={today} value={form.dueOn} onChange={set("dueOn")} required /></Field>
               </div>
               <Field label="Wallet" hint="Leave empty for goods on credit (baki) — no money moves.">
-                <select className={inputClass} value={form.walletId} onChange={set("walletId")}>
-                  <option value="">No wallet (baki)</option>
-                  {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-                </select>
+                <Picker variant="field" label="Wallet" value={form.walletId} onChange={(v) => setForm({ ...form, walletId: v })} options={[{ value: "", label: "No wallet (baki)" }, ...walletOptions(wallets)]} />
               </Field>
               <Field label="Note"><input className={inputClass} value={form.note} onChange={set("note")} placeholder="For his sister's admission fee" /></Field>
               <Notice>{error}</Notice>
@@ -222,10 +220,7 @@ function RepayModal({ loan, wallets, onClose }: { loan: Loan; wallets: WalletOpt
           <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
         </Field>
         <Field label={loan.direction === "LENT" ? "Into wallet" : "From wallet"}>
-          <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-            <option value="">No wallet (settled in goods)</option>
-            {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-          </select>
+          <Picker variant="field" label={loan.direction === "LENT" ? "Into wallet" : "From wallet"} value={walletId} onChange={setWalletId} options={[{ value: "", label: "No wallet (settled in goods)" }, ...walletOptions(wallets)]} />
         </Field>
         <Notice>{error}</Notice>
         <Button variant="primary" className="w-full" icon="check" disabled={busy}>Save</Button>
@@ -246,10 +241,10 @@ function ReminderModal({ loan, onClose }: { loan: Loan; onClose: () => void }) {
     <Modal title={`Remind ${loan.contact.name}`} onClose={onClose}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Language">
-          <select className={inputClass} value={lang} onChange={(e) => setLang(e.target.value as "en" | "bn")}><option value="en">English</option><option value="bn">বাংলা</option></select>
+          <Picker variant="field" label="Language" value={lang} onChange={(v) => setLang(v as "en" | "bn")} options={[{ value: "en", label: "English" }, { value: "bn", label: "বাংলা" }]} />
         </Field>
         <Field label="Tone">
-          <select className={inputClass} value={tone} onChange={(e) => setTone(e.target.value)}><option value="FRIENDLY">Friendly</option><option value="MONTH_END">Month-end</option><option value="URGENT">Firm</option></select>
+          <Picker variant="field" label="Tone" value={tone} onChange={setTone} options={[{ value: "FRIENDLY", label: "Friendly" }, { value: "MONTH_END", label: "Month-end" }, { value: "URGENT", label: "Firm" }]} />
         </Field>
       </div>
       <p className="mt-4 min-h-24 whitespace-pre-line rounded-[14px] bg-card p-4 text-[15px] leading-7">{data?.text ?? "…"}</p>

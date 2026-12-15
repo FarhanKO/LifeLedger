@@ -24,3 +24,21 @@ export async function generate(system: string, turns: Turn[]): Promise<string> {
   if (!text) throw new Error("Gemini returned no text");
   return text;
 }
+
+/** One Gemini call that must answer with JSON (used by quick entry to propose drafts). The caller validates it. */
+export async function generateJson(system: string, text: string): Promise<unknown> {
+  const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    signal: AbortSignal.timeout(15_000),
+    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY ?? "" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 600, responseMimeType: "application/json" },
+    }),
+  });
+  const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } };
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${body.error?.message ?? "request failed"}`);
+  return JSON.parse(body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") || "{}");
+}

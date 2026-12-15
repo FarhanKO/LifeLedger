@@ -6,6 +6,7 @@ import type { Wallet } from "@/components/tracker/types";
 import { Field, Modal, inputClass } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/primitives";
 import type { BigEvent } from "./types";
+import { Picker, walletOptions } from "@/components/ui/Picker";
 
 export function EventModal({ event, onClose, onSaved }: { event?: BigEvent; onClose: () => void; onSaved: (message: string) => void }) {
   const [form, setForm] = useState({
@@ -85,10 +86,7 @@ export function SetAsideModal({ event, wallets, onClose, onSaved }: { event: Big
       <form onSubmit={save} className="space-y-3">
         <Field label="Amount (৳)" hint={`Plan: ${event.perWeekText} a week`}><input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         <Field label="Take it from" hint="Choosing a wallet also records it in Transactions (Goals bucket)">
-          <select className={inputClass} value={walletId} onChange={(e) => setWalletId(e.target.value)}>
-            <option value="">Already saved elsewhere</option>
-            {wallets.map((w) => <option key={w.id} value={w.id}>{w.name} · {w.balanceText}</option>)}
-          </select>
+          <Picker variant="field" label="Take it from" value={walletId} onChange={setWalletId} options={[{ value: "", label: "Already saved elsewhere" }, ...walletOptions(wallets)]} />
         </Field>
         {error && <p className="rounded-[12px] bg-red-bg px-3 py-2 text-sm text-red">{error}</p>}
         <Button variant="primary" className="w-full" icon="check">Set aside</Button>

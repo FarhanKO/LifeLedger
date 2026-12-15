@@ -7,7 +7,7 @@ const STEPS = [
   { title: "Create your account", text: "Your name, email and a password. Counsellors also add their credentials for an admin to check.", time: "About 1 minute", icon: "user-plus" },
   { title: "Tell us about your life", text: "How you earn, who relies on you and what you must pay each month. This sets your safety target.", time: "About 2 minutes", icon: "list-checks" },
   { title: "Add your money", text: "Type in your wallet balances or import a bank or bKash statement. Put bills and EMIs on the calendar.", time: "At your own pace", icon: "wallet" },
-  { title: "Follow your plan", text: "Your dashboard shows what is safe to spend, what is due next and one useful thing to do today.", time: "A minute a day", icon: "sparkles" },
+  { title: "Follow your plan", text: "Your dashboard shows what is safe to spend, what is due next and one useful thing to do today.", time: "A minute a day", icon: "list-checks" },
 ];
 
 export function HowItWorks() {
